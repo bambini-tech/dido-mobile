@@ -7,12 +7,16 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { setMarketRelay } from '../data/config';
 import { loadWatch } from '../state/watch';
 import { useTheme } from '../ui/theme';
+import { Text, View } from 'react-native';
+import { startTrade } from '../trade';
+import { useToast } from '../trade/useTrade';
 
 setMarketRelay((Constants.expoConfig?.extra as any)?.marketRelay);
 
 export default function Layout() {
   const theme = useTheme();
-  useEffect(() => { loadWatch(); }, []);
+  useEffect(() => { loadWatch(); startTrade().catch(() => {}); }, []);
+  const toast = useToast();
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
       <SafeAreaProvider>
@@ -26,6 +30,11 @@ export default function Layout() {
         >
           <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
         </Stack>
+        {toast && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 18, right: 18, bottom: 120, alignItems: 'center' }}>
+            <Text style={{ backgroundColor: theme.contrastBg, color: theme.contrastInk, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, fontSize: 13.5, overflow: 'hidden' }}>{toast}</Text>
+          </View>
+        )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

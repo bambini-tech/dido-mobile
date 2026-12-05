@@ -7,5 +7,8 @@
   },
   "gtpairs": {
     "sha256": "a3c31adff0bf0764b225592447ab2836594f8cf0e197647de34125c11d1125c5"
+  },
+  "trade": {
+    "sha256": "7b8ec9d0d7972c3e02b8d1dc920d427bb74763272093f1c4d9c83aa12f459769"
   }
 }
