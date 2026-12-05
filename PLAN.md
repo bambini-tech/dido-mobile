@@ -25,6 +25,7 @@ phone signs with (Mobile Wallet Adapter, Seed Vault).
 | Holder map | `webapp/index.html` HOLDERMAP block | Same, via `shared/holdermap/extract.mjs`, shown in one embedded web view. |
 | Pair resolution and candles | DiDo's pipeline (`dido/src/dido.js`) | Mirrored in `src/data/`, with the DiDo version it mirrors in the file header. GeckoTerminal pair parsing comes from its marked block. |
 | Trading (Jupiter, Relay, checks) | `dido-backend` | Its HTTP API, unchanged where possible. |
+| The trade state machine and the transaction check | `dido/src/trade/flow.js`, `verify.js`, `api.js` (DOM-free, tested in DiDo) | Extracted at build time like the engine and hashed in `engine.lock`. The phone checks a transaction's bytes with the same code as DiDo's page before the wallet is asked to sign; never a hand port. |
 | Holder intel, wallet scan | DigitalDon bot API | Its public HTTP API, like any client. |
 
 A token scores the same in the app as on the web, the bot and DiDo, because it
@@ -95,3 +96,8 @@ GeckoTerminal keyless from the phone's own IP, same JSON.
 - The holder map on the phone: embedded web view now (one implementation),
   native later only by a new decision.
 - dApp Store publisher account and the release signing key: the owner's.
+- Sign-in from the app: `dido-backend` binds a sign-in to the page's Origin
+  (its look-alike-site protection). A native app has no page; the backend
+  needs a declared native client (its own domain in the signed message, the
+  app's package id), added in DigitalDon with its own version bump, rather
+  than the app imitating DiDo's web Origin.
