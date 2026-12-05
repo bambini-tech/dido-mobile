@@ -55,6 +55,14 @@ GeckoTerminal keyless from the phone's own IP, same JSON.
 
 ## Wallets
 
+DiDo's wallet layer (`trade/wallet.js`) finds Solana wallets through the
+Wallet Standard (`standard:connect`, `standard:disconnect`, `standard:events`,
+`solana:signTransaction`, `solana:signMessage`) and EVM wallets through
+EIP-6963. The app registers **Mobile Wallet Adapter as a Wallet Standard
+wallet** (each feature one `transact()` session with the wallet app) and
+WalletConnect's provider as an EIP-6963 wallet, so the extracted trade code
+runs unchanged.
+
 - **Solana**: Mobile Wallet Adapter (Seed Vault on the Seeker, any MWA wallet
   elsewhere). The judged connect and sign flow.
 - **EVM**: WalletConnect to any EVM wallet app on the phone.
