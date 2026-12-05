@@ -1,0 +1,45 @@
+# CLAUDE.md — working agreement for dido-mobile
+
+DiDo Mobile is the native Android app of DiDo, the DigitalDon terminal
+(Expo / React Native). It sits beside the DigitalDon monorepo
+(`bambini-tech/DigitalDon`), whose `CLAUDE.md` rules apply here wherever they
+concern the engine, the holder map, DiDo's brand, DiDo's backend and shared
+budgets. `PLAN.md` is the plan; `AGENTS.md` has Expo's own notes.
+
+## The engine and the holder map are extracted, never copied
+
+- `npm run sync-engine` (`tools/sync-engine.mjs`) runs the monorepo's
+  `shared/engine/extract.mjs` and `shared/holdermap/extract.mjs` against a
+  DigitalDon checkout (`DIGITALDON_DIR`) and writes `src/engine/*.generated.*`.
+  Those files are **gitignored**: a committed copy would be a third engine the
+  parity gate cannot see.
+- `engine.lock` records the monorepo commit, `ENGINE_VERSION` and the sha256
+  of each block. The build refuses a generated file that does not match it.
+  Moving to a newer engine is: sync, check, commit the new lock.
+- `src/data/` mirrors DiDo's data pipeline (`dido/src/dido.js`: pair
+  resolution, outlier and cross-pool repricing, candles and their fallbacks).
+  Its file headers name the DiDo version mirrored. A pipeline change in
+  DigitalDon is mirrored here too.
+
+## No secrets in the app
+
+The repository is public and an APK can be unpacked. No API key, no backend
+secret, no signing key in code, config or `app.json`. Keyed reads go through
+DiDo's backend.
+
+## Hackathon rule
+
+Every change is new work. Keep `README.md`'s "What is new" and `NEW_WORK.md`
+true: a monorepo change made for the app is listed there with its date.
+
+## Versions
+
+`version` in `app.json` (SemVer) and `CHANGELOG.md`, newest on top,
+`## [X.Y.Z] - YYYY-MM-DD` with `### Added/Changed/Fixed`. `android.versionCode`
+goes up by one with every APK handed out.
+
+## Brand
+
+DiDo's: monochrome ink, emphasis by opacity, with DiDo's documented
+exceptions only (token ground, mint/coral candles and PnL figures, wallet
+logos). Every new style gets a name of its own.

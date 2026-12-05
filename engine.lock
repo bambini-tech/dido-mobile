@@ -1,0 +1,11 @@
+{
+  "commit": "5b5bd4ec2cbf21f0348d8b7bff74943af4dd9135",
+  "engine_version": "1.32.0",
+  "dido_version": "0.102.0",
+  "engine": {
+    "sha256": "488076af5e453b51e518dab9a02514eb95f927be74af103d3c2aa343d8f1944f"
+  },
+  "gtpairs": {
+    "sha256": "a3c31adff0bf0764b225592447ab2836594f8cf0e197647de34125c11d1125c5"
+  }
+}
