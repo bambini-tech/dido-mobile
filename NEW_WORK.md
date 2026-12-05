@@ -11,10 +11,11 @@ Every commit here is new work; the repository was created on 5 December 2026.
 ## In the DigitalDon repository, for this app
 
 Changes made in DigitalDon (DiDo's backend and docs) because of this app,
-with their dates. Nothing here yet.
+with their dates.
 
 | Date | Component | Change |
 |---|---|---|
+| 2026-12-05 | dido-backend 0.38.0 | A declared native client (`NATIVE_CLIENTS`, the `X-DiDo-Client` header without an Origin): the app signs in to DiDo's backend as itself (`android://net.digitaldon.dido` in the signed message), and the web beta's page pass does not apply to it. |
 
 ## Existing, reused, not claimed
 

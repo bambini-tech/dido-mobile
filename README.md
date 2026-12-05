@@ -27,6 +27,10 @@ What already existed before 1 December and is reused, not claimed as new:
   chain. The app extracts it from DigitalDon's source at build time.
 - DiDo's trading backend: Jupiter swaps on Solana, Relay for cross-chain buys
   and sales, and the checks it runs on every transaction.
+- DiDo's trade code (`dido/src/trade/`: the trade steps, the backend client,
+  sign-in and the check that reads a transaction before the wallet signs).
+  The app extracts it at build time and runs it unchanged; the host it runs
+  in, the Mobile Wallet Adapter wallet and the trade sheet are new.
 - The holder map and DigitalDon's data API.
 
 ## Build

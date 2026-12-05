@@ -99,13 +99,14 @@ runs unchanged.
   is new (hackathon rule: "Only new work. Build from 1 Dec onwards, and if you
   extend an existing project, say in the README exactly what is new.").
 
+- 2026-12-05: App open to everyone; the web beta's holder pass stays on the
+  web (owner). The app signs in as a declared native client (dido-backend
+  0.38.0, `NATIVE_CLIENTS`).
+
 ## Open
 
 - The holder map on the phone: embedded web view now (one implementation),
   native later only by a new decision.
 - dApp Store publisher account and the release signing key: the owner's.
-- Sign-in from the app: `dido-backend` binds a sign-in to the page's Origin
-  (its look-alike-site protection). A native app has no page; the backend
-  needs a declared native client (its own domain in the signed message, the
-  app's package id), added in DigitalDon with its own version bump, rather
-  than the app imitating DiDo's web Origin.
+- Sign-in from the app: built (dido-backend 0.38.0). Live once that release
+  is merged and `NATIVE_CLIENTS=net.digitaldon.dido` is set on DiDo backend.

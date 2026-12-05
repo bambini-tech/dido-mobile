@@ -15,6 +15,9 @@ import { isWatched, toggleWatch, useWatch } from '../../../state/watch';
 import { CandleChart, type Zone } from '../../../ui/Chart';
 import { Change, ChainTag, Chip, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme } from '../../../ui/theme';
+import { TradeSheet } from '../../../ui/TradeSheet';
+import { setTokenOnScreen, tradesChain } from '../../../trade';
+import { useTrade, useWallet } from '../../../trade/useTrade';
 
 const TFS = Object.keys(TIMEFRAMES) as Timeframe[];
 
@@ -54,6 +57,18 @@ export default function TokenScreen() {
     }
   };
   useEffect(() => { load(); }, [chain, address]);
+
+  /* Trading: DiDo's trade code reads the token on screen through its HOST. */
+  const trade = useTrade();
+  const wallet = useWallet();
+  useEffect(() => { setTokenOnScreen(read); }, [read, trade]);
+  useEffect(() => () => setTokenOnScreen(null), []);
+  const canTrade = !!(trade && trade.enabled() && read && read.res && tradesChain(String(read.pair.chainId)));
+  const openTrade = (side: 'buy' | 'sell') => {
+    if (!trade) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    trade.flow.open(side);
+  };
 
   /* Chart frames: 1h and 4h are the engine's own; the others are fetched on demand. */
   const frame: Frame | null = useMemo(() => {
@@ -116,7 +131,7 @@ export default function TokenScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (canTrade ? 110 : 40) }}>
         {err && <Text style={[st.err, { color: theme.mute }]}>{err}</Text>}
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>RESOLVING…</Text></View>}
         {info && (
@@ -152,6 +167,20 @@ export default function TokenScreen() {
           </>
         )}
       </ScrollView>
+      {canTrade && (
+        <View style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.bg, borderColor: theme.line }]}>
+          {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
+          <View style={st.dockRow}>
+            <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
+              <Text style={[st.tradeTxt, { color: theme.contrastInk }]}>Buy</Text>
+            </Pressable>
+            <Pressable onPress={() => openTrade('sell')} style={({ pressed }) => [st.trade, { borderWidth: 1, borderColor: theme.hair, opacity: pressed ? 0.7 : 1 }]}>
+              <Text style={[st.tradeTxt, { color: theme.ink }]}>Sell</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+      {trade && <TradeSheet trade={trade} theme={theme} />}
     </View>
   );
 }
@@ -273,6 +302,11 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
 }
 
 const st = StyleSheet.create({
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
+  dockRow: { flexDirection: 'row', gap: 10 },
+  who: { fontSize: 10, letterSpacing: 1, textAlign: 'center' },
+  trade: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  tradeTxt: { fontSize: 16, fontWeight: '700' },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, gap: 4 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 28, lineHeight: 32 },

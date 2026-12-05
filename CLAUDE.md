@@ -16,6 +16,15 @@ budgets. `PLAN.md` is the plan; `AGENTS.md` has Expo's own notes.
 - `engine.lock` records the monorepo commit, `ENGINE_VERSION` and the sha256
   of each block. The build refuses a generated file that does not match it.
   Moving to a newer engine is: sync, check, commit the new lock.
+- DiDo's trade modules (`dido/src/trade/` host, wallet, verify, api, journal,
+  settings, terms, flow, position, with `dido-backend/allowlist.json` filled
+  in) come out the same way into `src/engine/trade.generated.js`, hashed in
+  the lock as `trade`. They run unchanged; `src/trade/` is the app's side of
+  their contract (the frozen HOST, the browser globals, the Mobile Wallet
+  Adapter wallet). Never port or patch them here: a change goes into DiDo,
+  then the lock moves. The one rewrite the sync makes is wallet.js's dynamic
+  `import()` of WalletConnect, into the factory's `loadModule`.
+- `npm test` runs the trade wiring tests (`test/`) against the generated file.
 - `src/data/` mirrors DiDo's data pipeline (`dido/src/dido.js`: pair
   resolution, outlier and cross-pool repricing, candles and their fallbacks).
   Its file headers name the DiDo version mirrored. A pipeline change in
