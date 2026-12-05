@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "DiDo",
+    "slug": "dido-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "net.digitaldon.dido",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0c0d10",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      "expo-font"
+    ],
+    "scheme": "dido",
+    "extra": {
+      "marketRelay": null
+    },
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

@@ -1,0 +1,20 @@
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+/android/
+/ios/
+*.jks
+*.keystore
+!debug.keystore
+*.apk
+*.aab
+.env
+.env*.local
+npm-debug.*
+.DS_Store
+*.tsbuildinfo
+
+# generated from the DigitalDon monorepo by tools/sync-engine.mjs: never commit
+src/engine/*.generated.*

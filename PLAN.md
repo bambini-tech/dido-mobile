@@ -1,0 +1,111 @@
+# DiDo Mobile — plan
+
+The DigitalDon terminal as a native Android app for the Solana Seeker, built
+for the Solana Mobile track of the Long Tail hackathon (build window
+1–15 December 2026, results 22 December).
+
+## Short answer
+
+A React Native (Expo) app. The token scan, chart, holder map, wallet and
+trading are made for one hand and a thumb, and the phone-only features carry
+the story: point the camera at an address, pay from the Seed Vault in SOL for
+a token on any chain, keep the watchlist on the home screen, get an alert when
+a token enters its buy zone.
+
+It is **multi-chain**, like DigitalDon: Solana, Ethereum, Base, BSC, Arbitrum,
+Mantle, Robinhood Chain and Arc. Solana is home: the default chain, the
+payment rail (SOL and USDC pay for tokens on every chain), and the wallet the
+phone signs with (Mobile Wallet Adapter, Seed Vault).
+
+## What it reuses, and how
+
+| Piece | Source | How it gets here |
+|---|---|---|
+| Analysis engine (score, zones, trade plan) | `webapp/index.html` ENGINE block in the DigitalDon monorepo | Extracted at build time with `shared/engine/extract.mjs`, pinned in `engine.lock`. Never copied by hand. |
+| Holder map | `webapp/index.html` HOLDERMAP block | Same, via `shared/holdermap/extract.mjs`, shown in one embedded web view. |
+| Pair resolution and candles | DiDo's pipeline (`dido/src/dido.js`) | Mirrored in `src/data/`, with the DiDo version it mirrors in the file header. GeckoTerminal pair parsing comes from its marked block. |
+| Trading (Jupiter, Relay, checks) | `dido-backend` | Its HTTP API, unchanged where possible. |
+| The trade state machine and the transaction check | `dido/src/trade/flow.js`, `verify.js`, `api.js` (DOM-free, tested in DiDo) | Extracted at build time like the engine and hashed in `engine.lock`. The phone checks a transaction's bytes with the same code as DiDo's page before the wallet is asked to sign; never a hand port. |
+| Holder intel, wallet scan | DigitalDon bot API | Its public HTTP API, like any client. |
+
+A token scores the same in the app as on the web, the bot and DiDo, because it
+is the same engine on the same candles.
+
+## CoinGecko at the core
+
+CoinGecko's on-chain API (GeckoTerminal's data, keyed) is the market data the
+engine reads: the 1h and 4h candles behind every score and zone, token info,
+the trending feed on home, the watchlist and widget prices (one batched read
+per chain), and the alert checks. The key (hackathon Analyst plan) stays on
+DiDo's backend, which relays the reads; with the relay unset the app reads
+GeckoTerminal keyless from the phone's own IP, same JSON.
+
+## Phone-only features
+
+- **Camera scan**: an address or QR code on a poster, a screen, a friend's
+  phone opens the scan.
+- **Home-screen widget**: the watchlist with live price, change and score.
+- **Alerts**: entered the buy zone, liquidity pulled, a big sell; checked in
+  the background, delivered as notifications.
+- **Gestures and haptics**: pinch and pan the chart, swipe between panes,
+  long-press for detail, a tick when a trade lands.
+- **NFC (stretch)**: tap phones to hand over a token or a Solana Pay request.
+- **Seeker**: Seed Vault signing through Mobile Wallet Adapter, a Seeker
+  Genesis Token tier, SKR.
+
+## Wallets
+
+DiDo's wallet layer (`trade/wallet.js`) finds Solana wallets through the
+Wallet Standard (`standard:connect`, `standard:disconnect`, `standard:events`,
+`solana:signTransaction`, `solana:signMessage`) and EVM wallets through
+EIP-6963. The app registers **Mobile Wallet Adapter as a Wallet Standard
+wallet** (each feature one `transact()` session with the wallet app) and
+WalletConnect's provider as an EIP-6963 wallet, so the extracted trade code
+runs unchanged.
+
+- **Solana**: Mobile Wallet Adapter (Seed Vault on the Seeker, any MWA wallet
+  elsewhere). The judged connect and sign flow.
+- **EVM**: WalletConnect to any EVM wallet app on the phone.
+- One person, both wallets, linked by sign-in the way DiDo does it.
+
+## Phases
+
+| Days | Phase | Done when |
+|---|---|---|
+| 5–7 Dec | 1. App shell, engine, pipeline, scan card, chart, watchlist | First APK on the test phone scans a token on every chain |
+| 7–9 Dec | 2. Mobile Wallet Adapter, Solana buys and sells, SOL-paid buys of EVM tokens | A buy signed in the Seed Vault lands |
+| 9–11 Dec | 3. WalletConnect for EVM, holder map screen | An EVM sale signed in a phone wallet lands |
+| 11–13 Dec | 4. Widget, alerts, camera, haptics, Genesis tier, SKR | The demo story runs end to end |
+| 13–15 Dec | 5. Release signing, dApp Store files, README, demo video | Submitted |
+
+## Must not touch
+
+- No third engine or holder-map copy (DigitalDon's golden rule): both are
+  extracted, the generated files are not committed.
+- No key in the APK: the CoinGecko key and trading secrets stay server-side.
+- No change to how the bot or the Web Analyzer behave. DiDo-backend changes
+  (CoinGecko relay, a native client's sign-in) go through the monorepo with
+  their own version bumps.
+- The brand stays DiDo's: ink on paper, with DiDo's documented exceptions
+  (token ground, mint/coral candles and PnL, wallet logos).
+
+## Decisions
+
+- 2026-12-05: React Native (Expo) over Kotlin: the engine is JavaScript and
+  must not be ported by hand. Over a web wrapper: the track asks for a native
+  app.
+- 2026-12-05: Multi-chain, Solana-first (owner).
+- 2026-12-05: Extending DigitalDon is allowed; the README lists exactly what
+  is new (hackathon rule: "Only new work. Build from 1 Dec onwards, and if you
+  extend an existing project, say in the README exactly what is new.").
+
+## Open
+
+- The holder map on the phone: embedded web view now (one implementation),
+  native later only by a new decision.
+- dApp Store publisher account and the release signing key: the owner's.
+- Sign-in from the app: `dido-backend` binds a sign-in to the page's Origin
+  (its look-alike-site protection). A native app has no page; the backend
+  needs a declared native client (its own domain in the signed message, the
+  app's package id), added in DigitalDon with its own version bump, rather
+  than the app imitating DiDo's web Origin.
