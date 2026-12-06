@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'src', 'engine');
 const LOCK = join(ROOT, 'engine.lock');
-const FILES = { engine: 'engine.generated.js', gtpairs: 'gtpairs.generated.js', trade: 'trade.generated.js' };
+const FILES = { engine: 'engine.generated.js', gtpairs: 'gtpairs.generated.js', trade: 'trade.generated.js', logo: 'logo.generated.js', holdermap: 'holdermap.generated.js' };
 /* DiDo's trading modules, in DiDo's own load order (dido/test/flow.test.mjs):
  * DOM-free, the trade state machine and the transaction check among them. */
 const TRADE_MODULES = ['host.js', 'wallet.js', 'verify.js', 'api.js', 'journal.js', 'settings.js', 'terms.js', 'flow.js', 'position.js'];
@@ -76,10 +76,49 @@ async function sync() {
   const dyn = tradeSrc.split('await import(c.src)').length - 1;
   if (dyn !== 1 || /\bimport\(/.test(tradeSrc.split('await import(c.src)').join(''))) fail(`expected exactly one dynamic import (wallet.js WalletConnect), found ${dyn}: look at the trade modules before re-locking`);
   const tradeOut = tradeSrc.split('await import(c.src)').join('await loadModule(c.src)');
+  /* DigitalDon's mark (website/assets/digitaldon/logo-mark.svg, the one DiDo's
+     band draws): one even-odd path, drawn by Skia. */
+  const logoSvg = readFileSync(join(mono, 'website', 'assets', 'digitaldon', 'logo-mark.svg'), 'utf8');
+  const logoPaths = [...logoSvg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((m) => m[1]);
+  const viewBox = (logoSvg.match(/viewBox="([^"]+)"/) || [])[1];
+  if (logoPaths.length !== 1 || !viewBox) fail('logo-mark.svg is no longer one path with a viewBox: look at it before re-locking');
+  /* The holder map (webapp/index.html HOLDERMAP blocks, through the monorepo's
+     own shared/holdermap/extract.mjs, as the widget and DiDo take it), on a page
+     of its own for the app's WebView: DiDo's design tokens and base classes
+     (dido/src/dido.css), the engine for DD, the host's esc, and the block. The
+     page exposes the block's entry points; the app drives it (src/ui/HolderMap.tsx). */
+  const HM = await import(pathToFileURL(join(mono, 'shared', 'holdermap', 'extract.mjs')).href);
+  const hm = HM.extractHolderMapChecked();
+  const didoCss = readFileSync(join(mono, 'dido', 'src', 'dido.css'), 'utf8');
+  const rootBlocks = [...didoCss.matchAll(/^:root(?:\[data-theme="dark"\])?\s*\{[^}]*\}/gm)].map((m) => m[0]);
+  const baseRules = ['mono', 'num', 'cap', 'flag', 'link-quiet'].map((c) => {
+    const m = didoCss.match(new RegExp(`^\\.${c}\\s*\\{[^}]*\\}`, 'm'));
+    if (!m) fail(`dido.css has no .${c} rule: look at it before re-locking`);
+    return m[0];
+  });
+  if (rootBlocks.length < 2) fail('dido.css :root token blocks not found');
+  for (const tok of HM.HOST_CONTRACT.tokens) if (!rootBlocks.join('\n').includes(tok + ':')) fail(`dido.css does not define ${tok}, which the holder map reads`);
+  const scriptSafe = (js) => { if (/<\/script/i.test(js)) fail('a script block contains </script>'); return js; };
+  const holdermapPage = '<!DOCTYPE html><html data-theme="dark"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
+    + '<style>\n' + rootBlocks.join('\n') + '\n' + baseRules.join('\n') + '\n' + hm.css + '\n'
+    + 'html,body{margin:0;height:100%;background:transparent;color:var(--ink);font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overflow:hidden}'
+    + '#stage{position:absolute;inset:0}#stage .holder-map-section,#stage .holder-map-wrap{height:100%}\n'
+    // the host's overrides, as DiDo's stage makes them (dido/src/dido.css .dd-stage): the map is the
+    // whole field on the app's own water, so the panel's frame, its card floor and its page furniture
+    // (title, legend, foot, export row, signal flags) give way; the app draws its own title.
+    + '#stage .holder-map-wrap,#stage .holder-map-wrap.is-fullscreen{position:absolute;inset:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}'
+    + '#stage .holder-map-wrap::after{box-shadow:none;background:none}#stage .hm-loader{background:transparent}'
+    + '#stage .holder-map-wrap .holder-map-canvas{height:100%}'
+    + '#stage .holder-map-title,#stage .holder-legend,#stage .holder-map-foot,#stage .holder-export-row,#stage #holderSignalsSlot{display:none}\n</style></head><body><div id="stage"></div>\n'
+    + '<script>\n' + scriptSafe(E.extractEngineSource()) + '\n</script>\n<script>\n(function () {\n\'use strict\';\n'
+    + "const esc = (s) => String(s == null ? '' : s).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n"
+    + scriptSafe(hm.js)
+    + '\nwindow.HM = { holderSectionShellHtml, holderLoader, initHolderMap, api: () => holderMapApi, DD };\n})();\n</script></body></html>\n';
   let commit = 'unknown', dirty = false;
   try {
     commit = execFileSync('git', ['-C', mono, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    dirty = execFileSync('git', ['-C', mono, 'status', '--porcelain', '--', 'webapp/index.html', 'dido/src/dido.js', 'dido/src/trade', 'dido-backend/allowlist.json', 'shared/engine'], { encoding: 'utf8' }).trim() !== '';
+    dirty = execFileSync('git', ['-C', mono, 'status', '--porcelain', '--', 'webapp/index.html', 'dido/src/dido.js', 'dido/src/trade', 'dido-backend/allowlist.json', 'website/assets/digitaldon/logo-mark.svg', 'shared/engine', 'shared/holdermap', 'dido/src/dido.css'], { encoding: 'utf8' }).trim() !== '';
   } catch (e) { /* not a git checkout: the hashes still pin the bytes */ }
   const didoVersion = readFileSync(join(mono, 'dido', 'VERSION'), 'utf8').trim();
 
@@ -88,6 +127,8 @@ async function sync() {
     gtpairs: gtSrc + '\nmodule.exports = { gtPairFromPool, gtPairsFromPayload };\n',
     /* One function, called with the app's HOST and its stand-ins for the
        browser's globals (lib/trade.ts): the same shape DiDo's tests use. */
+    logo: `module.exports = ${JSON.stringify({ viewBox: viewBox.split(/\s+/).map(Number), d: logoPaths[0], evenOdd: /fill-rule="evenodd"/.test(logoSvg) })};\n`,
+    holdermap: `module.exports = ${JSON.stringify(holdermapPage)};\n`,
     trade: 'module.exports = function (HOST, DD, window, document, localStorage, sessionStorage, fetch, location, crypto, loadModule) {\n'
       + "'use strict';\n" + tradeOut
       + '\nreturn { API, createFlow, createPosition, positionView, VERIFY, B64, JOURNAL, WALLET, SETTINGS, TERMS, HOST_OK };\n};\n',
@@ -99,11 +140,13 @@ async function sync() {
   writeFileSync(join(OUT, FILES.engine), banner('webapp/index.html ENGINE block') + bodies.engine);
   writeFileSync(join(OUT, FILES.gtpairs), banner('dido/src/dido.js GTPAIRS block') + bodies.gtpairs);
   writeFileSync(join(OUT, FILES.trade), banner(`dido/src/trade/{${TRADE_MODULES.join(',')}} with dido-backend/allowlist.json`) + bodies.trade);
+  writeFileSync(join(OUT, FILES.logo), banner('website/assets/digitaldon/logo-mark.svg') + bodies.logo);
+  writeFileSync(join(OUT, FILES.holdermap), banner('webapp/index.html HOLDERMAP blocks, the ENGINE block and dido/src/dido.css tokens') + bodies.holdermap);
   writeFileSync(join(OUT, 'meta.generated.json'), JSON.stringify({ engine_version: engineVersion, commit, dido_version: didoVersion }) + '\n');
 
   const next = {
     commit, engine_version: engineVersion, dido_version: didoVersion,
-    engine: { sha256: sha(bodies.engine) }, gtpairs: { sha256: sha(bodies.gtpairs) }, trade: { sha256: sha(bodies.trade) },
+    engine: { sha256: sha(bodies.engine) }, gtpairs: { sha256: sha(bodies.gtpairs) }, trade: { sha256: sha(bodies.trade) }, logo: { sha256: sha(bodies.logo) }, holdermap: { sha256: sha(bodies.holdermap) },
   };
   if (args.has('--lock')) {
     if (dirty) fail('the monorepo has uncommitted engine changes: lock only a committed engine');

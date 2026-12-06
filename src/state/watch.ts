@@ -12,6 +12,8 @@ export type WatchRow = {
   name: string;
   image: string | null;
   added: number;
+  /** The engine's last read of it (score, plans, price), for its verdict (DiDo's WATCH `last`). */
+  last?: import('../data/board').Last | null;
 };
 
 const KEY = 'dido.watch.v1';
@@ -60,4 +62,13 @@ export function useWatch(): WatchRow[] {
     (f) => { subs.add(f); return () => { subs.delete(f); }; },
     () => rows,
   );
+}
+
+/** The token screen read a watched token: keep the read, so its verdict can be shown without opening it. */
+export async function absorb(chain: string, address: string, last: import('../data/board').Last) {
+  const k = keyOf(chain, address);
+  const i = rows.findIndex(r => keyOf(r.chain, r.address) === k);
+  if (i < 0) return;
+  rows = rows.map((r, n) => (n === i ? { ...r, last } : r));
+  await save();
 }

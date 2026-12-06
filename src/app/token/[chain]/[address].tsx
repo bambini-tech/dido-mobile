@@ -1,6 +1,10 @@
-/* The token: price, the chart with the engine's zones, the score and the
- * trade plan, the pool's numbers. The engine is DigitalDon's own, so every
- * figure here matches the bot, the Web Analyzer and DiDo for the same token. */
+/* The token: DiDo's token page for a thumb. The water takes the token's own
+ * colours (the token ground), the band carries its logo, price and market
+ * cap, then the chart with the engine's zones, the score and the trade plan,
+ * the pool's numbers. The engine is DigitalDon's own, so every figure here
+ * matches the bot, the Web Analyzer and DiDo for the same token. Each part
+ * sits in its own boundary: a part that fails shows its error, not a blank. */
+import { Failed as FailedScreen } from '../../../ui/Safe';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,18 +12,45 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { DD, type Frame } from '../../../engine';
-import { TIMEFRAMES, type Timeframe } from '../../../data/config';
+import { BOT_API, SUPPORTED, TIMEFRAMES, type Timeframe } from '../../../data/config';
+import { getJsonOnce } from '../../../data/http';
 import { analyzePair, fetchChartOhlcv, findPinned, infoFor, type Read } from '../../../data/pipeline';
 import { heldPair } from '../../../state/pairs';
-import { isWatched, toggleWatch, useWatch } from '../../../state/watch';
+import { absorb, isWatched, toggleWatch, useWatch } from '../../../state/watch';
+import { opened } from '../../../state/recent';
+import { Glass, Pill } from '../../../ui/glass';
+import { Safe } from '../../../ui/Safe';
+import { HolderPane, useHolders } from '../../../ui/HolderMap';
+import { Water } from '../../../ui/Water';
 import { CandleChart, type Zone } from '../../../ui/Chart';
-import { Change, ChainTag, Chip, TokenLogo } from '../../../ui/bits';
-import { type Theme, inkA, useTheme } from '../../../ui/theme';
+import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
+import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
 import { setTokenOnScreen, tradesChain } from '../../../trade';
 import { useTrade, useWallet } from '../../../trade/useTrade';
 
 const TFS = Object.keys(TIMEFRAMES) as Timeframe[];
+
+/* The token ground: the token's two colours, read from its logo by the bot
+   (one image read per logo there, then memory; here, memory for the session). */
+const tints = new Map<string, [string, string?] | null>();
+async function tintOf(url: string): Promise<[string, string?] | null> {
+  if (tints.has(url)) return tints.get(url)!;
+  let v: [string, string?] | null = null;
+  try {
+    const j = await getJsonOnce(`${BOT_API}/api/token-tint?u=${encodeURIComponent(url)}`, 8000);
+    const c = j && j.ok && j.data && Array.isArray(j.data.colors) ? j.data.colors.filter((x: string) => /^#[0-9a-f]{6}$/i.test(x)) : [];
+    v = c.length ? [c[0], c[1]] : null;
+  } catch { v = null; }
+  if (tints.size > 200) tints.clear();
+  tints.set(url, v);
+  return v;
+}
+const planOf = (res: any, h: 'st' | 'lt') => {
+  const lo = h === 'st' ? res.stEntryLow : res.ltEntryLow, hi = h === 'st' ? res.stEntryHigh : res.ltEntryHigh, tp = h === 'st' ? res.stTpLow : res.ltTpLow;
+  return lo != null && hi != null && tp != null ? { lo, hi, tp } : null;
+};
+const why = (e: any) => String((e && e.message) || e || 'unknown error').slice(0, 160);
 
 export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
@@ -30,6 +61,8 @@ export default function TokenScreen() {
   const [head, setHead] = useState<{ pair: any; info: any } | null>(null);
   const [read, setRead] = useState<Read | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [step, setStep] = useState('finding the pool');
+  const [tint, setTint] = useState<[string, string?] | null>(null);
   const [tf, setTf] = useState<Timeframe>('1h');
   const [extra, setExtra] = useState<Partial<Record<Timeframe, Frame | null>>>({});
   const runId = useRef(0);
@@ -37,7 +70,10 @@ export default function TokenScreen() {
   const load = async () => {
     const me = ++runId.current;
     setErr(null);
+    let at = 'finding the pool';
+    const now = (s: string) => { at = s; if (me === runId.current) setStep(s); };
     try {
+      now('finding the pool');
       let pair = heldPair(String(chain), String(address));
       if (!pair) {
         const found = await findPinned(String(chain).toLowerCase(), String(address));
@@ -45,18 +81,37 @@ export default function TokenScreen() {
         if (!found.length) { setErr('No pool found for this token on a supported chain.'); return; }
         pair = found[0];
       }
+      now('reading the token');
       const h = await infoFor(pair);
       if (me !== runId.current) return;
       setHead(h);
+      now('reading the chart');
       const r = await analyzePair(h.pair, h.info);
       if (me !== runId.current) return;
       setRead(r);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
-    } catch {
-      if (me === runId.current) setErr('Could not reach the market data right now. Pull to try again.');
+    } catch (e) {
+      if (me === runId.current) setErr(`Stopped while ${at}: ${why(e)}`);
     }
   };
   useEffect(() => { load(); }, [chain, address]);
+
+  /* the token ground, opened lately, and the watchlist's verdict from this read */
+  const logo = head?.info?.image_url || null;
+  useEffect(() => {
+    let alive = true;
+    setTint(null);
+    if (logo) tintOf(logo).then(v => { if (alive) setTint(v); });
+    return () => { alive = false; };
+  }, [logo]);
+  useEffect(() => {
+    const i = head?.info;
+    if (i) opened({ chain: i.chain, address: i.address, symbol: i.symbol, name: i.name, image: i.image_url || null });
+  }, [head]);
+  useEffect(() => {
+    const i = head?.info, r = read?.res;
+    if (i && r) absorb(i.chain, i.address, { score: r.score, price: i.price_usd || null, st: planOf(r, 'st'), lt: planOf(r, 'lt'), native: !!r.native }).catch(() => {});
+  }, [read]);
 
   /* Trading: DiDo's trade code reads the token on screen through its HOST. */
   const trade = useTrade();
@@ -87,6 +142,7 @@ export default function TokenScreen() {
 
   const res = read?.res;
   const info = head?.info;
+  const holders = useHolders(info && SUPPORTED.has(String(info.chain || '').toLowerCase()) ? info : null);
   const zones: Zone[] = useMemo(() => {
     if (!res) return [];
     const z: Zone[] = [];
@@ -99,7 +155,8 @@ export default function TokenScreen() {
   const watched = info ? isWatched(info.chain, info.address) : false;
   const star = async () => {
     if (!info || !head) return;
-    const on = await toggleWatch({ chain: info.chain, address: info.address, pool: head.pair.pairAddress, symbol: info.symbol, name: info.name, image: info.image_url });
+    const on = await toggleWatch({ chain: info.chain, address: info.address, pool: head.pair.pairAddress, symbol: info.symbol, name: info.name, image: info.image_url,
+      last: res ? { score: res.score, price: info.price_usd || null, st: planOf(res, 'st'), lt: planOf(res, 'lt'), native: !!res.native } : null });
     Haptics.notificationAsync(on ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
   };
   const share = () => {
@@ -107,20 +164,28 @@ export default function TokenScreen() {
     Share.share({ message: `$${info.symbol} on ${DD.chainTag(info.chain)} · ${info.address}${res ? ` · DigitalDon score ${res.score}/100` : ''}` }).catch(() => {});
   };
 
-  const chartW = width;
+  const chartW = width - 24;
   const chartH = 290;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <View style={[st.bar, { paddingTop: insets.top + 6, borderColor: theme.line }]}>
+      <Safe name="The water"><Water tint={tint} /></Safe>
+      <View style={[st.bar, { marginTop: insets.top + 6 }]}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={st.iconBtn}>
           <Text style={[st.icon, { color: theme.ink }]}>‹</Text>
         </Pressable>
         {info ? (
           <View style={st.title}>
-            <TokenLogo uri={info.image_url} symbol={info.symbol} size={28} theme={theme} />
-            <Text style={[st.titleText, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
-            <ChainTag chain={info.chain} theme={theme} />
+            <TokenLogo uri={info.image_url} symbol={info.symbol} size={30} theme={theme} />
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[st.titleText, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
+                <ChainTag chain={info.chain} theme={theme} />
+              </View>
+              <Text style={[st.barSub, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>
+                {DD.fmtPrice(info.price_usd)} · MC {DD.fmtLarge(info.market_cap || info.fdv)}
+              </Text>
+            </View>
           </View>
         ) : <View style={st.title} />}
         <Pressable onPress={share} hitSlop={10} style={st.iconBtn} disabled={!info}>
@@ -132,8 +197,14 @@ export default function TokenScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (canTrade ? 110 : 40) }}>
-        {err && <Text style={[st.err, { color: theme.mute }]}>{err}</Text>}
-        {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>RESOLVING…</Text></View>}
+        {err && (
+          <Glass solid style={st.errBox} radius={20}>
+            <Text style={[st.errTitle, { color: theme.ink }]}>This token did not load.</Text>
+            <Text style={[st.err, { color: theme.mute, fontFamily: theme.mono }]} selectable>{err}</Text>
+            <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+          </Glass>
+        )}
+        {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {info && (
           <>
             <View style={st.price}>
@@ -144,8 +215,12 @@ export default function TokenScreen() {
               </View>
             </View>
 
+            <Safe name="The chart">
+            <Glass style={st.chartPane} radius={24}>
             <View style={st.tfs}>
-              {TFS.map(t => <Chip key={t} label={t} active={t === tf} onPress={() => setTf(t)} theme={theme} />)}
+              <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
+              <View style={{ flex: 1 }} />
+              {TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />)}
             </View>
             <View style={{ height: chartH }}>
               {frame ? (
@@ -154,21 +229,25 @@ export default function TokenScreen() {
                 <View style={st.chartWait}>
                   {read && !(tf in extra) && tf !== '1h' && tf !== '4h' ? <ActivityIndicator color={theme.ink} /> :
                     read ? <Text style={[st.note, { color: theme.faint }]}>{read.note || 'No candles for this timeframe.'}</Text> :
-                      <ActivityIndicator color={theme.ink} />}
+                      <View style={{ alignItems: 'center', gap: 10 }}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
                 </View>
               )}
             </View>
             {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>PINCH · SWIPE · HOLD FOR A CANDLE · DOUBLE-TAP TO RESET</Text>
+            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>PINCH · SWIPE · HOLD FOR A CANDLE · DOUBLE-TAP TO RESET · DATA BY COINGECKO</Text>
+            </Glass>
+            </Safe>
 
-            {res && <ScoreCard res={res} theme={theme} />}
-            {res && <Plans res={res} info={info} theme={theme} />}
-            <Stats info={info} res={res} theme={theme} />
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={420} /></Safe>
+
+            {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
+            {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
+            <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
           </>
         )}
       </ScrollView>
       {canTrade && (
-        <View style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.bg, borderColor: theme.line }]}>
+        <View style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.band, borderColor: theme.glassLine }]}>
           {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
           <View style={st.dockRow}>
             <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
@@ -180,7 +259,7 @@ export default function TokenScreen() {
           </View>
         </View>
       )}
-      {trade && <TradeSheet trade={trade} theme={theme} />}
+      {trade && <Safe name="Trading"><TradeSheet trade={trade} theme={theme} /></Safe>}
     </View>
   );
 }
@@ -217,7 +296,7 @@ function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
   if (res.chartPattern) lines.push(['pattern', res.chartPattern]);
   if (res.pctAboveChartLow != null) lines.push(['range', `+${res.pctAboveChartLow}% above low · ${res.pctBelowChartHigh}% below high`]);
   return (
-    <View style={[st.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+    <View style={[st.card, { backgroundColor: theme.pane, borderColor: theme.glassLine }]}>
       <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>SIGNAL SCORE</Text>
       <View style={st.scoreRow}>
         <Gauge score={res.score} theme={theme} />
@@ -248,7 +327,7 @@ function Plans({ res, info, theme }: { res: any; info: any; theme: Theme }) {
     if (!noSetup && el == null && tl == null) return null;
     const up = tl != null && eh ? (tl - eh) / eh * 100 : null;
     return (
-      <View key={title} style={[st.plan, { backgroundColor: theme.card, borderColor: theme.line }]}>
+      <View key={title} style={[st.plan, { backgroundColor: theme.pane, borderColor: theme.glassLine }]}>
         <View style={st.planHead}>
           <Text style={[st.planTitle, { color: theme.ink }]}>{title}</Text>
           <Text style={[st.cap, { color: theme.faint, fontFamily: theme.mono }]}>{tag.toUpperCase()}</Text>
@@ -284,7 +363,7 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
     ['profile', res ? String((DD.PROFILE_LABELS || {})[res.profile] || res.profile).toLowerCase() : '—'],
   ];
   return (
-    <View style={[st.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
+    <View style={[st.card, { backgroundColor: theme.pane, borderColor: theme.glassLine }]}>
       <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>POOL</Text>
       <View style={st.grid}>
         {cells.map(([k, v]) => (
@@ -307,20 +386,25 @@ const st = StyleSheet.create({
   who: { fontSize: 10, letterSpacing: 1, textAlign: 'center' },
   trade: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   tradeTxt: { fontSize: 16, fontWeight: '700' },
-  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, gap: 4 },
+  bar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, height: 60, borderRadius: 30, paddingHorizontal: 4, gap: 2, backgroundColor: THEME.band, borderColor: THEME.glassLine, borderWidth: StyleSheet.hairlineWidth },
+  barSub: { fontSize: 11, marginTop: 1 },
+  chartPane: { marginHorizontal: 12, paddingTop: 10, paddingBottom: 8 },
+  live: { fontSize: 10, letterSpacing: 1.2, opacity: 0.8 },
+  errBox: { margin: 14, padding: 16 },
+  errTitle: { fontSize: 15, fontWeight: '700' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 28, lineHeight: 32 },
   iconSm: { fontSize: 20 },
   title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   titleText: { fontSize: 17, fontWeight: '700', flexShrink: 1 },
-  err: { padding: 18, fontSize: 14 },
+  err: { fontSize: 12, marginTop: 6, lineHeight: 17 },
   loading: { paddingTop: 80, alignItems: 'center', gap: 12 },
   loadingText: { fontSize: 10, letterSpacing: 1.6 },
   price: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10 },
   name: { fontSize: 13 },
   priceLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 2 },
   priceText: { fontSize: 34, fontWeight: '600', letterSpacing: -1, flexShrink: 1 },
-  tfs: { flexDirection: 'row', gap: 6, paddingHorizontal: 18, paddingBottom: 8 },
+  tfs: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingBottom: 8 },
   chartWait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   note: { paddingHorizontal: 18, paddingTop: 6, fontSize: 11 },
   hint: { textAlign: 'center', fontSize: 8.5, letterSpacing: 1.2, paddingTop: 6 },
@@ -345,3 +429,8 @@ const st = StyleSheet.create({
   cellV: { fontSize: 14, marginBottom: 2 },
   addr: { fontSize: 10, marginTop: 10 },
 });
+
+/* expo-router shows this when the screen itself throws: the error on screen, never a blank. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return <FailedScreen name="This screen" error={error} retry={() => { retry(); }} />;
+}

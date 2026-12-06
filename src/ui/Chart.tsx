@@ -36,7 +36,16 @@ const RIGHT_PAD = 58;        // price axis
 const VOL_FRAC = 0.16;       // volume band at the foot
 const ZONE_SLOTS = 4, ZONE_KEYS = [0, 1, 2, 3];
 const MIN_BARS = 12, MAX_BARS = 400, START_BARS = 72;
-const font = matchFont({ fontFamily: 'monospace', fontSize: 10 });
+/* The price axis's font: found on first draw, never while the module loads
+   (a font the system cannot match leaves the axis without labels, not the
+   screen without a chart). */
+let fontCache: ReturnType<typeof matchFont> | null | undefined;
+function chartFont() {
+  if (fontCache === undefined) {
+    try { fontCache = matchFont({ fontFamily: 'monospace', fontSize: 10 }); } catch { fontCache = null; }
+  }
+  return fontCache;
+}
 
 function visibleRange(f: Frame | null, end: number, count: number) {
   'worklet';
@@ -52,6 +61,7 @@ function visibleRange(f: Frame | null, end: number, count: number) {
 }
 
 export function CandleChart({ frame, zones, theme, height, width }: Props) {
+  const font = chartFont();
   const data = useSharedValue<Frame | null>(frame);
   const end = useSharedValue(0);
   const count = useSharedValue(START_BARS);
@@ -247,7 +257,7 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
           ))}
           {ticks.map((_, k) => (
             <Group key={`t${k}`}>
-              <SkText x={plotW + 6} y={tickYs[k]} text={tickLabels[k]} font={font} color={inkA(theme, 0.45)} />
+              {font && <SkText x={plotW + 6} y={tickYs[k]} text={tickLabels[k]} font={font} color={inkA(theme, 0.45)} />}
             </Group>
           ))}
           <Path path={volUp} color={theme.up} opacity={0.28} />
@@ -255,7 +265,7 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
           <Path path={upPath} color={theme.up} />
           <Path path={dnPath} color={theme.dn} />
           <Line p1={lastP1} p2={lastP2} color={inkA(theme, 0.3)} strokeWidth={1} />
-          <SkText x={plotW + 6} y={lastLabelY} text={lastLabel} font={font} color={theme.ink} />
+          {font && <SkText x={plotW + 6} y={lastLabelY} text={lastLabel} font={font} color={theme.ink} />}
           <Line p1={crossP1} p2={crossP2} color={inkA(theme, 0.45)} strokeWidth={1} />
         </Canvas>
       </GestureDetector>

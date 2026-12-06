@@ -6,16 +6,28 @@ export const GECKOTERMINAL = 'https://api.geckoterminal.com/api/v2';
 export const JUPITER_CHARTS = 'https://datapi.jup.ag/v2/charts';
 export const BOT_API = 'https://api.digitaldon.net';
 
-/* CoinGecko's on-chain API answers the same JSON as GeckoTerminal, under
- * /onchain. With DiDo's backend relaying it (the key stays on the server),
- * every market read goes there; without it, GeckoTerminal keyless from the
- * phone's own IP. Set at build time through app.json extra.marketRelay. */
+/* CoinGecko is the app's market backbone. Its on-chain API answers the same
+ * JSON as GeckoTerminal, under /onchain. DiDo's backend relays it on DiDo
+ * Mobile's own Analyst plan (dido-backend 0.39.0, GET /v1/market/<path>; the
+ * key stays on the server): when the backend says the relay is on
+ * (/v1/features market.relay), every market read goes there. When the relay
+ * is off, busy or past its day's share, the same read goes to GeckoTerminal
+ * keyless from the phone's own IP (http.ts), so the app never goes dark.
+ * app.json extra.marketRelay can pin a relay URL for a test build. */
 let marketBase = GECKOTERMINAL;
+let relayBase: string | null = null;
+let relayOffUntil = 0;
 export function setMarketRelay(url: string | null | undefined) {
-  marketBase = url && /^https:\/\//.test(url) ? url.replace(/\/+$/, '') : GECKOTERMINAL;
+  relayBase = url && /^https:\/\//.test(url) ? url.replace(/\/+$/, '') : null;
+  marketBase = relayBase || GECKOTERMINAL;
 }
-export const market = () => marketBase;
-export const marketIsCoinGecko = () => marketBase !== GECKOTERMINAL;
+export const market = () => (relayBase && Date.now() >= relayOffUntil ? relayBase : GECKOTERMINAL);
+export const relay = () => relayBase;
+/** The relay said it is off, out of today's share or its key is refused: keyless for a while. */
+export function restRelay(ms: number) { relayOffUntil = Date.now() + ms; }
+export const marketIsCoinGecko = () => market() !== GECKOTERMINAL;
+/** Sent to DiDo's backend so it knows the app (no Origin: a native client, dido-backend 0.38.0). */
+export const APP_HEADER = { 'X-DiDo-Client': 'net.digitaldon.dido' };
 
 export const SUPPORTED = new Set(['solana', 'ethereum', 'eth', 'base', 'bsc', 'robinhood', 'arbitrum', 'mantle', 'arc', 'quai', 'elysium']);
 export const GT_CHAIN: Record<string, string> = {

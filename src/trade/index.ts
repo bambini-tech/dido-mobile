@@ -13,6 +13,7 @@
  * reports what the token screen already shows, and every byte a wallet is
  * asked to sign has passed DiDo's check (verify.js) first.
  */
+import { setMarketRelay } from '../data/config';
 import { router } from 'expo-router';
 import { DD, META } from '../engine';
 import { analyzePair, type Read } from '../data/pipeline';
@@ -75,6 +76,8 @@ async function readFeatures() {
       const res = await appFetch(`${BACKEND}/v1/features`, { headers: { Accept: 'application/json' }, signal: (AbortSignal as any).timeout(10000) });
       const j = await res.json();
       const t = j && j.ok === true && j.data && j.data.trading;
+      // CoinGecko, the app's market backbone, through DiDo's backend when it says the relay is on
+      if (j && j.ok === true && j.data && j.data.market && j.data.market.relay === true) setMarketRelay(`${BACKEND}/v1/market`);
       // Fails closed: no answer, no trading (as DiDo's server does).
       if (t && typeof t === 'object') { config = Object.freeze(Object.assign({}, t, { backend: BACKEND })); return; }
     } catch { /* once more, then off */ }

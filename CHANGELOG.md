@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.4.0] - 2026-12-06
+
+### Added
+- The wallet cluster map on the token screen, DiDo's own map: the top holders
+  in seconds, then the clusters joining them, the bubbles staying where they
+  were. A cluster answer from the last minutes shows at once and refreshes.
+  Tap the pane to explore it full screen: pinch, drag, tap a bubble or a
+  cluster for its dossier.
+- A crash now shows its error on screen instead of closing the app, and the
+  last one is shown again at the next start if the app closed before it could
+  be shown.
+
+### Fixed
+- Pinching the garden field could close the app.
+
+## [0.3.0] - 2026-12-06
+
+### Added
+- DiDo's look, 1:1: the water ground (DiDo's light, drawn on the GPU), the
+  glass panes, the band with DigitalDon's mark and the search pill with GO.
+  Dark only, as DiDo is.
+- DiDo's home: TRENDING (the hot list and what the groups called most, live
+  prices), the garden field (every token the entry board read, the picks lit,
+  sized by liquidity, higher with more room to the sell level, the ring of
+  light for the move still ahead; pinch, drag, tap for a card, tap again to
+  open) or the board as cards, ★ WATCHING with each token's verdict at the
+  live price, and OPENED LATELY.
+- The token screen in DiDo's glass: the water takes the token's own colours,
+  the band carries its price and market cap, the chart sits in its pane with
+  LIVE and the timeframes.
+- CoinGecko as the market backbone: when DiDo's backend says its relay is on,
+  every market read goes through it, on DiDo Mobile's own Analyst plan
+  (dido-backend 0.39.0, the key never on the phone); when it is off, busy or
+  past its day's share, the same read goes keyless from the phone.
+
+### Fixed
+- A part that fails now shows its error on screen (what stopped, at which
+  step, and Try again) instead of a blank or an endless wait; each part of
+  the home and the token screen fails on its own.
+- The chart's font is loaded when first drawn, never at start.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

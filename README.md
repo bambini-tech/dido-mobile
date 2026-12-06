@@ -6,20 +6,54 @@ and holders, and trade it from your phone, paying from your Seed Vault in SOL.
 
 Built for the Solana Mobile track of the Long Tail hackathon.
 
+DiDo Mobile is DiDo, the whole of it, not a lighter version: the garden field
+of every token the entry board read, the token page with its chart, its
+wallet cluster map, zones, score and trade plan, the watchlist and its verdicts, and trading from the
+phone's own wallet. It reads the same engine and the same data DiDo reads, and
+it looks like DiDo.
+
+## CoinGecko is the backbone
+
+Every market read in the app is CoinGecko's on-chain data: pool resolution,
+prices, candles at every timeframe, trending pools, search, token info, and
+(with the Analyst plan) trades, top holders and top traders. The app makes
+full use of the Analyst API through DiDo's own backend:
+
+- **One key, its own plan, never on the phone.** DiDo's backend holds DiDo
+  Mobile's Analyst key in its own variable, `CG_ANALYST_KEY`, separate from
+  any other DigitalDon key, and relays `api/v3/onchain` to the app at
+  `GET /v1/market/<path>`. This is where the app differs from the DiDo web
+  app, which reads keyless from each visitor's browser.
+- **The same JSON either way.** CoinGecko's on-chain API and GeckoTerminal
+  answer the same shape, so the app's pipeline reads one format. When the
+  relay is on (the backend says so in `/v1/features`), reads go there; when
+  it is off, busy or past its day's share, the same read goes keyless from
+  the phone, so the app never goes dark.
+- **Built for many phones on one plan.** The relay serves only DiDo's native
+  apps, only the on-chain paths the app uses, and one upstream read per URL
+  for every phone asking at once; it paces itself under the plan's
+  per-minute limit and spends at most a 31st of the month a day.
+
 ## What is new (built from 1 December 2026)
 
 This app extends DigitalDon, an existing project. Everything in this
-repository is new work, started on 5 December 2026:
+repository is new work, started on 5 December 2026. Built so far (see
+`CHANGELOG.md` for each build):
 
-- The native Android app: every screen, the chart and its gestures, the
-  navigation, the home-screen widget, alerts, camera scan and haptics.
-- Mobile Wallet Adapter (Seed Vault) connect and signing, WalletConnect for
-  EVM wallets on the phone, and linking both to one person.
-- Seeker features: the Seeker Genesis Token tier and SKR.
+- The native Android app: the home (trending, the garden field of the entry
+  board's tokens, the watchlist and its verdicts, opened lately), search, the
+  token screen with its chart and gestures, the score, zones, trade plan and
+  pool, the wallet cluster map, haptics, and DiDo's look drawn on the GPU.
+- Mobile Wallet Adapter (Seed Vault) connect and signing, and the trade sheet
+  that drives DiDo's trade steps from the phone.
 - CoinGecko's on-chain API as the app's market data, including a relay on
   DiDo's backend that keeps the key off the phone (changes in the DigitalDon
   repository, dated and listed in `NEW_WORK.md`).
-- dApp Store packaging.
+
+Still to come before the deadline (15 December), and not claimed until it is
+in a build: the home-screen widget, alerts, camera scan, WalletConnect for EVM
+wallets on the phone, the Seeker Genesis Token tier and SKR, and dApp Store
+packaging.
 
 What already existed before 1 December and is reused, not claimed as new:
 
@@ -31,7 +65,10 @@ What already existed before 1 December and is reused, not claimed as new:
   sign-in and the check that reads a transaction before the wallet signs).
   The app extracts it at build time and runs it unchanged; the host it runs
   in, the Mobile Wallet Adapter wallet and the trade sheet are new.
-- The holder map and DigitalDon's data API.
+- The holder map (the wallet cluster map) and DigitalDon's data API. The app
+  extracts the map from DigitalDon's source at build time, into a page of its
+  own drawn in a WebView; the native reads that feed it and the pane around it
+  are new.
 
 ## Build
 

@@ -1,5 +1,6 @@
 /* Search: a name, a ticker or an address on any supported chain. Runs on
  * submit (never per keystroke), like DiDo: the visitor's own allowance. */
+import { Failed as FailedScreen } from '../ui/Safe';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -101,3 +102,8 @@ const st = StyleSheet.create({
   sym: { fontSize: 15.5, fontWeight: '600', flexShrink: 1 },
   meta: { fontSize: 11.5, marginTop: 2 },
 });
+
+/* expo-router shows this when the screen itself throws: the error on screen, never a blank. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return <FailedScreen name="This screen" error={error} retry={() => { retry(); }} />;
+}
