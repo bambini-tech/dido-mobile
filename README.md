@@ -12,6 +12,15 @@ wallet cluster map, zones, score and trade plan, the watchlist and its verdicts,
 phone's own wallet. It reads the same engine and the same data DiDo reads, and
 it looks like DiDo.
 
+## Install
+
+Download the latest APK from
+[Releases](https://github.com/bambini-tech/dido-mobile/releases/latest) on an
+Android phone (arm64, Android 7 or later) and open it; allow installs from
+your browser when asked. Built for the Solana Seeker; runs on any arm64
+Android phone. Test builds are signed with a development key; the dApp Store
+build will be release-signed.
+
 ## CoinGecko is the backbone
 
 Every market read in the app is CoinGecko's on-chain data: pool resolution,
