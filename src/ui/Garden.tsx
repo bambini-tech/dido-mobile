@@ -20,7 +20,7 @@ export type GNode = {
 };
 type Placed = GNode & { x: number; y: number; r: number };
 
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const clamp = (v: number, a: number, b: number) => { 'worklet'; return Math.max(a, Math.min(b, v)); };
 const LIT_OVER = 1.6, KMAX = 7, FAINT_MAX = 320;
 const litR = (n: GNode) => 1.35 * (6 + 4.5 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6));
 const faintR = (n: GNode) => 2.5 + 2.2 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6);

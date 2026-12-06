@@ -7,8 +7,8 @@ and holders, and trade it from your phone, paying from your Seed Vault in SOL.
 Built for the Solana Mobile track of the Long Tail hackathon.
 
 DiDo Mobile is DiDo, the whole of it, not a lighter version: the garden field
-of every token the entry board read, the token page with its chart, zones,
-score and trade plan, the watchlist and its verdicts, and trading from the
+of every token the entry board read, the token page with its chart, its
+wallet cluster map, zones, score and trade plan, the watchlist and its verdicts, and trading from the
 phone's own wallet. It reads the same engine and the same data DiDo reads, and
 it looks like DiDo.
 
@@ -59,7 +59,10 @@ What already existed before 1 December and is reused, not claimed as new:
   sign-in and the check that reads a transaction before the wallet signs).
   The app extracts it at build time and runs it unchanged; the host it runs
   in, the Mobile Wallet Adapter wallet and the trade sheet are new.
-- The holder map and DigitalDon's data API.
+- The holder map (the wallet cluster map) and DigitalDon's data API. The app
+  extracts the map from DigitalDon's source at build time, into a page of its
+  own drawn in a WebView; the native reads that feed it and the pane around it
+  are new.
 
 ## Build
 

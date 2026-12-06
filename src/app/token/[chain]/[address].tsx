@@ -12,7 +12,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { DD, type Frame } from '../../../engine';
-import { BOT_API, TIMEFRAMES, type Timeframe } from '../../../data/config';
+import { BOT_API, SUPPORTED, TIMEFRAMES, type Timeframe } from '../../../data/config';
 import { getJsonOnce } from '../../../data/http';
 import { analyzePair, fetchChartOhlcv, findPinned, infoFor, type Read } from '../../../data/pipeline';
 import { heldPair } from '../../../state/pairs';
@@ -20,6 +20,7 @@ import { absorb, isWatched, toggleWatch, useWatch } from '../../../state/watch';
 import { opened } from '../../../state/recent';
 import { Glass, Pill } from '../../../ui/glass';
 import { Safe } from '../../../ui/Safe';
+import { HolderPane, useHolders } from '../../../ui/HolderMap';
 import { Water } from '../../../ui/Water';
 import { CandleChart, type Zone } from '../../../ui/Chart';
 import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
@@ -141,6 +142,7 @@ export default function TokenScreen() {
 
   const res = read?.res;
   const info = head?.info;
+  const holders = useHolders(info && SUPPORTED.has(String(info.chain || '').toLowerCase()) ? info : null);
   const zones: Zone[] = useMemo(() => {
     if (!res) return [];
     const z: Zone[] = [];
@@ -235,6 +237,8 @@ export default function TokenScreen() {
             <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>PINCH · SWIPE · HOLD FOR A CANDLE · DOUBLE-TAP TO RESET · DATA BY COINGECKO</Text>
             </Glass>
             </Safe>
+
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={420} /></Safe>
 
             {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
             {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-06
+
+### Added
+- The wallet cluster map on the token screen, DiDo's own map: the top holders
+  in seconds, then the clusters joining them, the bubbles staying where they
+  were. A cluster answer from the last minutes shows at once and refreshes.
+  Tap the pane to explore it full screen: pinch, drag, tap a bubble or a
+  cluster for its dossier.
+- A crash now shows its error on screen instead of closing the app, and the
+  last one is shown again at the next start if the app closed before it could
+  be shown.
+
+### Fixed
+- Pinching the garden field could close the app.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
