@@ -37,17 +37,23 @@ full use of the Analyst API through DiDo's own backend:
 ## What is new (built from 1 December 2026)
 
 This app extends DigitalDon, an existing project. Everything in this
-repository is new work, started on 5 December 2026:
+repository is new work, started on 5 December 2026. Built so far (see
+`CHANGELOG.md` for each build):
 
-- The native Android app: every screen, the chart and its gestures, the
-  navigation, the home-screen widget, alerts, camera scan and haptics.
-- Mobile Wallet Adapter (Seed Vault) connect and signing, WalletConnect for
-  EVM wallets on the phone, and linking both to one person.
-- Seeker features: the Seeker Genesis Token tier and SKR.
+- The native Android app: the home (trending, the garden field of the entry
+  board's tokens, the watchlist and its verdicts, opened lately), search, the
+  token screen with its chart and gestures, the score, zones, trade plan and
+  pool, the wallet cluster map, haptics, and DiDo's look drawn on the GPU.
+- Mobile Wallet Adapter (Seed Vault) connect and signing, and the trade sheet
+  that drives DiDo's trade steps from the phone.
 - CoinGecko's on-chain API as the app's market data, including a relay on
   DiDo's backend that keeps the key off the phone (changes in the DigitalDon
   repository, dated and listed in `NEW_WORK.md`).
-- dApp Store packaging.
+
+Still to come before the deadline (15 December), and not claimed until it is
+in a build: the home-screen widget, alerts, camera scan, WalletConnect for EVM
+wallets on the phone, the Seeker Genesis Token tier and SKR, and dApp Store
+packaging.
 
 What already existed before 1 December and is reused, not claimed as new:
 

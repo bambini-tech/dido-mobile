@@ -36,6 +36,28 @@ The repository is public and an APK can be unpacked. No API key, no backend
 secret, no signing key in code, config or `app.json`. Keyed reads go through
 DiDo's backend.
 
+## This repository is the hackathon submission
+
+Decided by the owner, 2026-12-06: this repository is what we hand in to the
+hackathon's CoinGecko application. CoinGecko's reviewers judge the work from
+it, so every session keeps it ready to review:
+
+- **`main` holds the work.** Each session's branch goes to `main` by a pull
+  request with a full description (what and why, versions, changes, how it
+  was verified, what needs the owner), so the history explains itself.
+- **The README is the first thing a reviewer reads.** It says what the app
+  is, how CoinGecko's API is its backbone (which reads, the Analyst key on
+  DiDo's backend, never on the phone), what is new, and how to install and
+  build it. Keep it true after every change: a feature is listed as built
+  only once it is in a build; planned work is labelled as planned.
+- **Installable without building.** Every APK handed out is attached to a
+  GitHub release (`v<version>`), and the README links the latest one.
+- **Nothing private in it.** The repository is public: no keys, no secrets,
+  no signing keys, no owner's personal details, no internal hosts beyond
+  DigitalDon's public API.
+- **Before the deadline (15 December 2026):** screenshots and a short demo
+  in the README, the submission checklist in `PLAN.md` ticked.
+
 ## Hackathon rule
 
 Every change is new work. Keep `README.md`'s "What is new" and `NEW_WORK.md`

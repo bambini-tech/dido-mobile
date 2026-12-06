@@ -78,6 +78,21 @@ runs unchanged.
 | 11–13 Dec | 4. Widget, alerts, camera, haptics, Genesis tier, SKR | The demo story runs end to end |
 | 13–15 Dec | 5. Release signing, dApp Store files, README, demo video | Submitted |
 
+## Submission checklist
+
+This repository is the submission to the hackathon's CoinGecko application
+(owner, 2026-12-06); CoinGecko's reviewers judge the work from it.
+
+- [ ] `main` carries every build (each session's PR merged)
+- [ ] README: what the app is, CoinGecko as the backbone (reads, Analyst key
+      on DiDo's backend), what is new vs reused, install and build, all true
+- [ ] Latest APK attached to a GitHub release, linked from the README
+- [ ] Screenshots of home, garden, token screen, holder map, trade sheet
+- [ ] Demo video (under 3 minutes), linked from the README
+- [ ] `NEW_WORK.md` lists every monorepo change made for the app, dated
+- [ ] No secrets, no personal details in the repository or the APK
+- [ ] Release-signed APK (not the debug key) for the dApp Store
+
 ## Must not touch
 
 - No third engine or holder-map copy (DigitalDon's golden rule): both are
@@ -105,8 +120,8 @@ runs unchanged.
 
 ## Open
 
-- The holder map on the phone: embedded web view now (one implementation),
-  native later only by a new decision.
+- The holder map on the phone: embedded web view (one implementation),
+  built in 0.4.0; native later only by a new decision.
 - dApp Store publisher account and the release signing key: the owner's.
 - Sign-in from the app: built (dido-backend 0.38.0). Live once that release
   is merged and `NATIVE_CLIENTS=net.digitaldon.dido` is set on DiDo backend.
