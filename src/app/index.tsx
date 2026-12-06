@@ -17,7 +17,8 @@ import { boardSignal, keyOf, quotes, readBoard, readCalled, signal, type Board, 
 import { useWatch } from '../state/watch';
 import { useRecent } from '../state/recent';
 import { TokenLogo } from '../ui/bits';
-import { Garden, type GNode } from '../ui/Garden';
+import { Garden } from '../ui/Garden';
+import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } from '../ui/field';
 import { Glass, Label, Mark, Pill } from '../ui/glass';
 import { Safe } from '../ui/Safe';
 import { Water } from '../ui/Water';
@@ -28,11 +29,6 @@ const VIEW_KEY = 'dido.home-view.v1';
 const open = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
 const tap = () => Haptics.selectionAsync().catch(() => {});
 
-function roomLeft(r: BoardRow, q?: Quote) {
-  const px = (q && q.px) || r.price_at_read, tp = r.target && r.target[0], top = r.entry && r.entry[1];
-  if (!(px! > 0) || !(tp! > 0) || !(top! > 0) || tp! <= top!) return null;
-  return Math.max(0, Math.min(1, Math.log(tp! / px!) / Math.log(tp! / top!)));
-}
 const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${+v > 0 ? '▲' : +v < 0 ? '▼' : '·'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
 
 export default function Home() {
@@ -61,6 +57,8 @@ export default function Home() {
     boardRows.forEach(add); (board?.hot || []).forEach(add); called.slice(0, 12).forEach(add); watch.forEach(add);
     return out;
   }, [boardRows, board, called, watch]);
+  // the full-screen field reads the same read (ui/field.tsx)
+  useEffect(() => { setFieldData({ board, rows: boardRows, q, err: boardErr }); }, [board, boardRows, q, boardErr]);
   const refreshQuotes = useCallback(async () => {
     if (!priced.length) return;
     const next = await quotes(priced);
@@ -150,28 +148,17 @@ function Trending({ board, called, q }: { board: Board | null; called: Called[];
 function Stage({ board, err, rows, q, width, height, retry }: { board: Board | null; err: string | null; rows: BoardRow[]; q: Map<string, Quote>; width: number; height: number; retry: () => void }) {
   const [view, setView] = useState<'field' | 'cards'>('field');
   const [mode, setMode] = useState<'all' | 'board'>('all');
-  const [peek, setPeek] = useState<{ n: GNode; at: { x: number; y: number } } | null>(null);
+  const [peek, setPeek] = useState<PeekAt | null>(null);
   const [fit, setFit] = useState(0);
   const [help, setHelp] = useState(false);
   useEffect(() => { AsyncStorage.getItem(VIEW_KEY).then(v => { if (v === 'cards') setView('cards'); }).catch(() => {}); }, []);
   const pickView = (v: 'field' | 'cards') => { tap(); setView(v); setPeek(null); AsyncStorage.setItem(VIEW_KEY, v).catch(() => {}); };
 
-  const nodes = useMemo<GNode[]>(() => {
-    if (!board) return [];
-    const lit = rows.map(r => {
-      const k = keyOf(r.chain, r.address), qq = q.get(k), sig = boardSignal(r, qq ? qq.px : null);
-      return { k, chain: r.chain, address: r.address, symbol: r.symbol || '?', lit: true, liq: r.liq, up: r.upside_pct ?? null, left: roomLeft(r, qq), state: sig.k, word: sig.word, img: r.img || null };
-    });
-    const seen = new Set(lit.map(n => n.k));
-    const faint = board.let_go.filter(g => !seen.has(keyOf(g.chain, g.address)))
-      .map(g => ({ k: keyOf(g.chain, g.address), chain: g.chain, address: g.address, symbol: g.symbol || '?', lit: false, liq: g.liq }));
-    return [...lit, ...faint];
-  }, [board, rows, q]);
+  const nodes = useMemo(() => buildNodes(board, rows, q), [board, rows, q]);
 
-  const counts = board ? `${rows.length} pick${rows.length === 1 ? '' : 's'} · ${board.let_go.length} let go` : '';
+  const counts = fieldCounts(board, rows);
   // An empty round says so, with the work it did (DiDo's board shelf): never a field that looks broken.
   const empty = board && !rows.length ? emptyNote(board) : null;
-  const readAt = board && board.read_at ? new Date(board.read_at * (board.read_at < 1e12 ? 1000 : 1)) : null;
   return (
     <View style={{ marginTop: 16, paddingHorizontal: 12 }}>
       <Glass style={{ height, width }} radius={26}>
@@ -193,7 +180,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
         )}
         {board && view === 'field' && (
           <View pointerEvents="none" style={st.stageHead}>
-            <Text style={st.stageMeta}>{counts}{readAt ? ` · read ${readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</Text>
+            <Text style={st.stageMeta}>{counts}</Text>
           </View>
         )}
         {empty && (
@@ -211,7 +198,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
               <Text style={st.helpTxt}>
                 Every token the board read this round. The lit ones are its picks: bigger with more liquidity, higher the more room
                 to their sell level. A ring means it sits in its buy zone; the arc of light is how much of the planned move is still ahead.
-                The faint ones were let go. Pinch to zoom, tap a bubble for its card, tap again to open it.
+                The faint ones were let go. Pinch to zoom, tap a bubble for its card, double-tap it to scan it. ⤢ Full opens the field on the whole screen.
               </Text>
             </Glass>
           </Pressable>
@@ -222,51 +209,13 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             <Pill small on={view === 'cards'} label="Cards" onPress={() => pickView('cards')} />
             {view === 'field' && <Pill small label={mode === 'all' ? 'All' : 'Picks'} onPress={() => { tap(); setPeek(null); setMode(mode === 'all' ? 'board' : 'all'); }} />}
             {view === 'field' && <Pill small label="○" onPress={() => { tap(); setPeek(null); setFit(f => f + 1); }} />}
+            {view === 'field' && board && <Pill small label="⤢ Full" onPress={() => { tap(); setPeek(null); router.push('/field'); }} />}
             <Pill small label="?" on={help} onPress={() => { tap(); setHelp(!help); }} />
           </Glass>
         </View>
       </Glass>
     </View>
   );
-}
-
-function Peek({ peek, q, width, height, close }: { peek: { n: GNode; at: { x: number; y: number } }; q: Map<string, Quote>; width: number; height: number; close: () => void }) {
-  const { n, at } = peek, qq = q.get(n.k);
-  const W = Math.min(260, width - 24), left = Math.max(12, Math.min(width - W - 12, at.x - W / 2));
-  const below = at.y < height / 2, top = below ? Math.min(height - 190, at.y + 28) : Math.max(12, at.y - 180);
-  return (
-    <View style={{ position: 'absolute', left, top, width: W }}>
-      <Glass solid radius={18} style={{ padding: 14 }}>
-        <View style={st.peekHead}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.peekSym} numberOfLines={1}>${n.symbol}</Text>
-            <Text style={st.peekSub} numberOfLines={1}>
-              {String(DD.chainTag(n.chain) || n.chain).toUpperCase()}{qq ? ` · ${DD.fmtPrice(qq.px)} ${pctTxt(qq.chg)}` : ''}
-            </Text>
-          </View>
-          <TokenLogo uri={(qq && qq.img) || n.img} symbol={n.symbol} size={30} theme={theme} />
-        </View>
-        {n.lit ? (
-          <Text style={st.peekWord}>{n.word}{n.up != null ? ` · +${Math.round(n.up)}% planned` : ''}</Text>
-        ) : (
-          <Text style={st.peekWord}>let go this round{n.liq ? ` · liq ${DD.fmtLarge(n.liq)}` : ''}</Text>
-        )}
-        <View style={st.peekActs}>
-          <Pill small on label="Scan token" onPress={() => { tap(); close(); open(n.chain, n.address); }} />
-          <Pill small label="Close" onPress={close} />
-        </View>
-      </Glass>
-    </View>
-  );
-}
-
-const hhmm = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-/** DiDo's line under an empty board: how many tokens were checked, how many looked solid, when the next read is. */
-function emptyNote(b: Board) {
-  const c = b.counts || {};
-  const late = b.next_at && b.next_at * 1000 < Date.now();
-  return [c.read != null ? `checked ${c.read} tokens` : '', c.solid != null ? `${c.solid} solid` : '',
-    b.next_at ? (late ? 'next read due now' : `next read ${hhmm(b.next_at)}`) : ''].filter(Boolean).join(' · ');
 }
 
 function Cards({ rows, q }: { rows: BoardRow[]; q: Map<string, Quote> }) {

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0] - 2026-12-06
+
+### Added
+- The field full screen (⤢ Full): the garden on the whole phone over the
+  water, a space to fly through. Drag anywhere and it glides on, pinch up to
+  14x, and the let-go tokens' names come up as you get close; every token the
+  board read is there. Tap a bubble for its card, double-tap it to open its
+  scan, double-tap open water to dive in there. Coming back from a token
+  finds the field where you left it.
+- An empty round says so in the field, as DiDo's board does: nothing is at
+  its entry right now, how many tokens were checked, how many looked solid,
+  when the next read is.
+
+### Changed
+- Double-tap a bubble opens its scan on the home's field too; a single tap
+  shows its card.
+- The field keeps its layout when prices refresh: only the words change.
+- A let-go token stays a visible dot on a phone's scale.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
