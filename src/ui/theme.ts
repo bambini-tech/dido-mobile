@@ -1,38 +1,32 @@
-/* DiDo's tokens (dido/src/dido.css :root and [data-theme="dark"]): ink on
- * paper, emphasis by opacity. The only hues are DiDo's documented
- * exceptions: the candle / PnL mint and coral. */
-import { useColorScheme } from 'react-native';
+/* DiDo's tokens (dido/src/dido.css [data-theme="dark"] and its glass block).
+ * DiDo is dark only ("no theme switch"), and so is the app. Ink on paper,
+ * emphasis by opacity (1 / .55 / .3 / .14). The only hues are DiDo's
+ * documented exceptions: the candle / PnL mint and coral, the token's own
+ * colour in the water, the holder map's role tints, wallet logos. */
 
 export type Theme = {
   dark: boolean;
   bg: string; ink: string; mute: string; faint: string; hair: string; line: string;
   card: string; dot: string; contrastBg: string; contrastInk: string;
   up: string; dn: string;
+  /* glass: the pane over the water, its rim and its top edge */
+  pane: string; paneSolid: string; band: string; glassLine: string; glassInner: string; glassRim: string;
   mono: string; sans: string;
 };
 
-const mono = 'monospace';
-const sans = 'sans-serif';
-
-export const light: Theme = {
-  dark: false,
-  bg: '#fbfbfa', ink: '#0a0a0a', mute: 'rgba(10,10,10,0.45)', faint: 'rgba(10,10,10,0.22)',
-  hair: 'rgba(10,10,10,0.10)', line: 'rgba(10,10,10,0.08)', card: '#ffffff', dot: 'rgba(10,10,10,0.05)',
-  contrastBg: '#0a0a0a', contrastInk: '#ffffff', up: '#2e9b72', dn: '#cf5a5d', mono, sans,
-};
-
-export const dark: Theme = {
+export const theme: Theme = {
   dark: true,
   bg: '#0c0d10', ink: '#ededec', mute: 'rgba(237,237,236,0.52)', faint: 'rgba(237,237,236,0.28)',
   hair: 'rgba(237,237,236,0.14)', line: 'rgba(237,237,236,0.11)', card: '#17181c', dot: 'rgba(237,237,236,0.06)',
-  contrastBg: '#ededec', contrastInk: '#0c0d10', up: '#5cc29a', dn: '#e57a7c', mono, sans,
+  contrastBg: '#ededec', contrastInk: '#0c0d10', up: '#5cc29a', dn: '#e57a7c',
+  pane: 'rgba(30,32,37,0.56)', paneSolid: 'rgba(24,25,30,0.86)', band: 'rgba(22,24,29,0.72)',
+  glassLine: 'rgba(255,255,255,0.16)', glassInner: 'rgba(255,255,255,0.32)', glassRim: 'rgba(0,0,0,0.35)',
+  mono: 'monospace', sans: 'sans-serif',
 };
+/** The water's plain light (--water-rgb, --water-gain in DiDo's dark theme). */
+export const WATER = { rgb: [223, 233, 255] as [number, number, number], gain: 160 };
 
-export function useTheme(): Theme {
-  return useColorScheme() === 'light' ? light : dark;
-}
+export function useTheme(): Theme { return theme; }
 
 /** An ink colour at an opacity (1 / .55 / .3 / .14 are the brand's steps). */
-export function inkA(t: Theme, a: number) {
-  return t.dark ? `rgba(237,237,236,${a})` : `rgba(10,10,10,${a})`;
-}
+export function inkA(_t: Theme, a: number) { return `rgba(237,237,236,${a})`; }

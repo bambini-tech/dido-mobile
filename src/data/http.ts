@@ -1,29 +1,48 @@
 /* JSON over HTTP with DiDo's retry policy (dido/src/dido.js getJson):
  * two tries per URL on a network error or 429/5xx, a short pause between.
  * A GeckoTerminal / CoinGecko 429 cools the lane for everyone in the app. */
-import { RETRY_ATTEMPTS, RETRY_DELAY_MS, RETRY_STATUS, SEARCH_TIMEOUT_MS, market } from './config';
+import { APP_HEADER, GECKOTERMINAL, RETRY_ATTEMPTS, RETRY_DELAY_MS, RETRY_STATUS, SEARCH_TIMEOUT_MS, market, relay, restRelay } from './config';
 
 export class HttpError extends Error {
   status?: number;
-  constructor(msg: string, status?: number) { super(msg); this.status = status; }
+  code?: string;
+  constructor(msg: string, status?: number, code?: string) { super(msg); this.status = status; this.code = code; }
 }
 
 let marketCoolUntil = 0;
-const isMarket = (url: string) => url.startsWith(market()) || url.includes('geckoterminal.com');
+const isRelay = (url: string) => { const r = relay(); return !!r && url.startsWith(r + '/'); };
+const isKeyless = (url: string) => url.startsWith(GECKOTERMINAL);
 
-export async function getJsonOnce(url: string, timeoutMs = SEARCH_TIMEOUT_MS): Promise<any> {
-  if (isMarket(url) && Date.now() < marketCoolUntil) throw new HttpError('market lane cooling down', 429);
+async function once(url: string, timeoutMs: number): Promise<any> {
+  if (isKeyless(url) && Date.now() < marketCoolUntil) throw new HttpError('market lane cooling down', 429);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json', ...(isRelay(url) ? APP_HEADER : {}) } });
     if (!res.ok) {
-      if (res.status === 429 && isMarket(url)) marketCoolUntil = Date.now() + 20000;
-      throw new HttpError(`HTTP ${res.status}`, res.status);
+      if (res.status === 429 && isKeyless(url)) marketCoolUntil = Date.now() + 20000;
+      let code: string | undefined;
+      if (isRelay(url)) { try { code = (await res.json()).error; } catch { /* no envelope */ } }
+      throw new HttpError(`HTTP ${res.status}${code ? ` ${code}` : ''}`, res.status, code);
     }
     return await res.json();
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/* A read on the relay that the relay cannot serve (off, busy, past its day's
+   share, its key refused, unreachable) is read keyless instead, the same
+   path on GeckoTerminal. A 404 is an answer (no such pool), never retried. */
+export async function getJsonOnce(url: string, timeoutMs = SEARCH_TIMEOUT_MS): Promise<any> {
+  if (!isRelay(url)) return once(url, timeoutMs);
+  try {
+    return await once(url, timeoutMs);
+  } catch (e: any) {
+    if (e && e.status === 404) throw e;
+    if (e && (e.code === 'feature_disabled' || e.code === 'market_budget' || e.code === 'market_key_refused' || e.code === 'native_only')) restRelay(10 * 60000);
+    else if (e && e.status === 429) restRelay(60000);
+    return once(GECKOTERMINAL + url.slice(relay()!.length), timeoutMs);
   }
 }
 

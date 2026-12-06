@@ -6,6 +6,34 @@ and holders, and trade it from your phone, paying from your Seed Vault in SOL.
 
 Built for the Solana Mobile track of the Long Tail hackathon.
 
+DiDo Mobile is DiDo, the whole of it, not a lighter version: the garden field
+of every token the entry board read, the token page with its chart, zones,
+score and trade plan, the watchlist and its verdicts, and trading from the
+phone's own wallet. It reads the same engine and the same data DiDo reads, and
+it looks like DiDo.
+
+## CoinGecko is the backbone
+
+Every market read in the app is CoinGecko's on-chain data: pool resolution,
+prices, candles at every timeframe, trending pools, search, token info, and
+(with the Analyst plan) trades, top holders and top traders. The app makes
+full use of the Analyst API through DiDo's own backend:
+
+- **One key, its own plan, never on the phone.** DiDo's backend holds DiDo
+  Mobile's Analyst key in its own variable, `CG_ANALYST_KEY`, separate from
+  any other DigitalDon key, and relays `api/v3/onchain` to the app at
+  `GET /v1/market/<path>`. This is where the app differs from the DiDo web
+  app, which reads keyless from each visitor's browser.
+- **The same JSON either way.** CoinGecko's on-chain API and GeckoTerminal
+  answer the same shape, so the app's pipeline reads one format. When the
+  relay is on (the backend says so in `/v1/features`), reads go there; when
+  it is off, busy or past its day's share, the same read goes keyless from
+  the phone, so the app never goes dark.
+- **Built for many phones on one plan.** The relay serves only DiDo's native
+  apps, only the on-chain paths the app uses, and one upstream read per URL
+  for every phone asking at once; it paces itself under the plan's
+  per-minute limit and spends at most a 31st of the month a day.
+
 ## What is new (built from 1 December 2026)
 
 This app extends DigitalDon, an existing project. Everything in this

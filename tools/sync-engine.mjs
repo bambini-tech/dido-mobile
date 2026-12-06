@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'src', 'engine');
 const LOCK = join(ROOT, 'engine.lock');
-const FILES = { engine: 'engine.generated.js', gtpairs: 'gtpairs.generated.js', trade: 'trade.generated.js' };
+const FILES = { engine: 'engine.generated.js', gtpairs: 'gtpairs.generated.js', trade: 'trade.generated.js', logo: 'logo.generated.js' };
 /* DiDo's trading modules, in DiDo's own load order (dido/test/flow.test.mjs):
  * DOM-free, the trade state machine and the transaction check among them. */
 const TRADE_MODULES = ['host.js', 'wallet.js', 'verify.js', 'api.js', 'journal.js', 'settings.js', 'terms.js', 'flow.js', 'position.js'];
@@ -76,10 +76,16 @@ async function sync() {
   const dyn = tradeSrc.split('await import(c.src)').length - 1;
   if (dyn !== 1 || /\bimport\(/.test(tradeSrc.split('await import(c.src)').join(''))) fail(`expected exactly one dynamic import (wallet.js WalletConnect), found ${dyn}: look at the trade modules before re-locking`);
   const tradeOut = tradeSrc.split('await import(c.src)').join('await loadModule(c.src)');
+  /* DigitalDon's mark (website/assets/digitaldon/logo-mark.svg, the one DiDo's
+     band draws): one even-odd path, drawn by Skia. */
+  const logoSvg = readFileSync(join(mono, 'website', 'assets', 'digitaldon', 'logo-mark.svg'), 'utf8');
+  const logoPaths = [...logoSvg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((m) => m[1]);
+  const viewBox = (logoSvg.match(/viewBox="([^"]+)"/) || [])[1];
+  if (logoPaths.length !== 1 || !viewBox) fail('logo-mark.svg is no longer one path with a viewBox: look at it before re-locking');
   let commit = 'unknown', dirty = false;
   try {
     commit = execFileSync('git', ['-C', mono, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    dirty = execFileSync('git', ['-C', mono, 'status', '--porcelain', '--', 'webapp/index.html', 'dido/src/dido.js', 'dido/src/trade', 'dido-backend/allowlist.json', 'shared/engine'], { encoding: 'utf8' }).trim() !== '';
+    dirty = execFileSync('git', ['-C', mono, 'status', '--porcelain', '--', 'webapp/index.html', 'dido/src/dido.js', 'dido/src/trade', 'dido-backend/allowlist.json', 'website/assets/digitaldon/logo-mark.svg', 'shared/engine'], { encoding: 'utf8' }).trim() !== '';
   } catch (e) { /* not a git checkout: the hashes still pin the bytes */ }
   const didoVersion = readFileSync(join(mono, 'dido', 'VERSION'), 'utf8').trim();
 
@@ -88,6 +94,7 @@ async function sync() {
     gtpairs: gtSrc + '\nmodule.exports = { gtPairFromPool, gtPairsFromPayload };\n',
     /* One function, called with the app's HOST and its stand-ins for the
        browser's globals (lib/trade.ts): the same shape DiDo's tests use. */
+    logo: `module.exports = ${JSON.stringify({ viewBox: viewBox.split(/\s+/).map(Number), d: logoPaths[0], evenOdd: /fill-rule="evenodd"/.test(logoSvg) })};\n`,
     trade: 'module.exports = function (HOST, DD, window, document, localStorage, sessionStorage, fetch, location, crypto, loadModule) {\n'
       + "'use strict';\n" + tradeOut
       + '\nreturn { API, createFlow, createPosition, positionView, VERIFY, B64, JOURNAL, WALLET, SETTINGS, TERMS, HOST_OK };\n};\n',
@@ -99,11 +106,12 @@ async function sync() {
   writeFileSync(join(OUT, FILES.engine), banner('webapp/index.html ENGINE block') + bodies.engine);
   writeFileSync(join(OUT, FILES.gtpairs), banner('dido/src/dido.js GTPAIRS block') + bodies.gtpairs);
   writeFileSync(join(OUT, FILES.trade), banner(`dido/src/trade/{${TRADE_MODULES.join(',')}} with dido-backend/allowlist.json`) + bodies.trade);
+  writeFileSync(join(OUT, FILES.logo), banner('website/assets/digitaldon/logo-mark.svg') + bodies.logo);
   writeFileSync(join(OUT, 'meta.generated.json'), JSON.stringify({ engine_version: engineVersion, commit, dido_version: didoVersion }) + '\n');
 
   const next = {
     commit, engine_version: engineVersion, dido_version: didoVersion,
-    engine: { sha256: sha(bodies.engine) }, gtpairs: { sha256: sha(bodies.gtpairs) }, trade: { sha256: sha(bodies.trade) },
+    engine: { sha256: sha(bodies.engine) }, gtpairs: { sha256: sha(bodies.gtpairs) }, trade: { sha256: sha(bodies.trade) }, logo: { sha256: sha(bodies.logo) },
   };
   if (args.has('--lock')) {
     if (dirty) fail('the monorepo has uncommitted engine changes: lock only a committed engine');

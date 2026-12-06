@@ -16,6 +16,7 @@ with their dates.
 | Date | Component | Change |
 |---|---|---|
 | 2026-12-05 | dido-backend 0.38.0 | A declared native client (`NATIVE_CLIENTS`, the `X-DiDo-Client` header without an Origin): the app signs in to DiDo's backend as itself (`android://net.digitaldon.dido` in the signed message), and the web beta's page pass does not apply to it. |
+| 2026-12-06 | dido-backend 0.39.0 | The market relay (`GET /v1/market/<path>`): CoinGecko's on-chain API on DiDo Mobile's own Analyst key (`CG_ANALYST_KEY`), native apps only, by allowed path and query, one read per URL for every phone, a per-minute lane, a daily share of the month and per-IP limits. |
 
 ## Existing, reused, not claimed
 

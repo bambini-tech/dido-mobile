@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { setMarketRelay } from '../data/config';
 import { loadWatch } from '../state/watch';
+import { loadRecent } from '../state/recent';
 import { useTheme } from '../ui/theme';
 import { Text, View } from 'react-native';
 import { startTrade } from '../trade';
@@ -15,12 +16,12 @@ setMarketRelay((Constants.expoConfig?.extra as any)?.marketRelay);
 
 export default function Layout() {
   const theme = useTheme();
-  useEffect(() => { loadWatch(); startTrade().catch(() => {}); }, []);
+  useEffect(() => { loadWatch(); loadRecent(); startTrade().catch(() => {}); }, []);
   const toast = useToast();
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
       <SafeAreaProvider>
-        <StatusBar style={theme.dark ? 'light' : 'dark'} />
+        <StatusBar style="light" />
         <Stack
           screenOptions={{
             headerShown: false,
