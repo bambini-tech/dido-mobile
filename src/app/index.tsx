@@ -169,6 +169,8 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
   }, [board, rows, q]);
 
   const counts = board ? `${rows.length} pick${rows.length === 1 ? '' : 's'} · ${board.let_go.length} let go` : '';
+  // An empty round says so, with the work it did (DiDo's board shelf): never a field that looks broken.
+  const empty = board && !rows.length ? emptyNote(board) : null;
   const readAt = board && board.read_at ? new Date(board.read_at * (board.read_at < 1e12 ? 1000 : 1)) : null;
   return (
     <View style={{ marginTop: 16, paddingHorizontal: 12 }}>
@@ -192,6 +194,14 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
         {board && view === 'field' && (
           <View pointerEvents="none" style={st.stageHead}>
             <Text style={st.stageMeta}>{counts}{readAt ? ` · read ${readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</Text>
+          </View>
+        )}
+        {empty && (
+          <View pointerEvents="none" style={st.emptyWrap}>
+            <Glass solid radius={18} style={st.emptyBox}>
+              <Text style={st.emptyTitle}>Nothing is at its entry right now.</Text>
+              <Text style={st.emptyWork}>{empty}</Text>
+            </Glass>
           </View>
         )}
         {peek && view === 'field' && <Peek peek={peek} q={q} width={width} height={height} close={() => setPeek(null)} />}
@@ -250,8 +260,17 @@ function Peek({ peek, q, width, height, close }: { peek: { n: GNode; at: { x: nu
   );
 }
 
+const hhmm = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** DiDo's line under an empty board: how many tokens were checked, how many looked solid, when the next read is. */
+function emptyNote(b: Board) {
+  const c = b.counts || {};
+  const late = b.next_at && b.next_at * 1000 < Date.now();
+  return [c.read != null ? `checked ${c.read} tokens` : '', c.solid != null ? `${c.solid} solid` : '',
+    b.next_at ? (late ? 'next read due now' : `next read ${hhmm(b.next_at)}`) : ''].filter(Boolean).join(' · ');
+}
+
 function Cards({ rows, q }: { rows: BoardRow[]; q: Map<string, Quote> }) {
-  if (!rows.length) return <View style={st.center}><Text style={st.msg}>No picks this round.</Text></View>;
+  if (!rows.length) return <View />;
   return (
     <ScrollView nestedScrollEnabled contentContainerStyle={{ padding: 12, paddingBottom: 72, gap: 10 }}>
       {rows.map(r => {
@@ -346,6 +365,10 @@ const st = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   msg: { color: theme.mute, fontSize: 14, textAlign: 'center' },
   msgSmall: { color: theme.faint, fontSize: 12, marginTop: 6, fontFamily: theme.mono, textAlign: 'center' },
+  emptyWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  emptyBox: { paddingHorizontal: 18, paddingVertical: 14, alignItems: 'center', gap: 6, maxWidth: 320 },
+  emptyTitle: { color: theme.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  emptyWork: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, textAlign: 'center', lineHeight: 16 },
   stageHead: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
   stageMeta: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase' },
   pillBar: { position: 'absolute', bottom: 12, left: 0, right: 0, alignItems: 'center' },
