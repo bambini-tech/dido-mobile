@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.0] - 2026-12-07
+
+### Changed
+- **A new token page, built for the phone.** The live holder map now fills
+  the screen under the token's band. A sheet sits over it at the bottom
+  with DiDo's verdict, the score as a ring, the price and Buy / Sell. Drag
+  the sheet up halfway or all the way, or tap its handle; drag it down, tap
+  the map, or press back to lower it again.
+- **Swipe sideways through five pages** in the sheet: Chart, Holders,
+  Safety, Pool and Plan. The tab underline follows your finger.
+- **Holders**: the top 20 wallets, with a bar for each one's share. Tap a
+  wallet and the sheet lowers while the map lights that wallet and opens
+  its card, with "scan wallet".
+- **Safety**: each check is written as the question a buyer asks ("Can you
+  sell it?", "Can more be minted?"), with its answer. "No data" never
+  counts as safe.
+- **Plan**: the plan's buy zone, its sell level and today's price on one
+  price ladder, then both plans and the score's reasons.
+- The chart and the map still open full screen from their top-right
+  button.
+
 ## [0.9.1] - 2026-12-07
 
 ### Changed

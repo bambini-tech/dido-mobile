@@ -1,13 +1,18 @@
-/* The token: DiDo's token page for a thumb. The water takes the token's own
- * colours (the token ground), the band carries its logo, price and market
- * cap, then the chart with the engine's zones, the score and the trade plan,
- * the pool's numbers. The engine is DigitalDon's own, so every figure here
- * matches the bot, the Web Analyzer and DiDo for the same token. Each part
- * sits in its own boundary: a part that fails shows its error, not a blank. */
+/* The token: DiDo's token page for a thumb (decided 2026-12-07, concept "map
+ * ground + sheet"). The live holder map is the ground of the screen, under
+ * the token's band; a sheet rests over it at its peek with what a first look
+ * wants (DiDo's verdict, the score, the price, Buy and Sell). Drag the sheet
+ * up for more, by half or to the top, and swipe sideways through its pages:
+ * the chart, the holders, the safety checks, the pool, the plan. The water
+ * takes the token's own colours. The engine is DigitalDon's own, so every
+ * figure here matches the bot, the Web Analyzer and DiDo for the same token.
+ * Each part sits in its own boundary: a part that fails shows its error, not
+ * a blank. */
 import { Failed as FailedScreen } from '../../../ui/Safe';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -22,7 +27,8 @@ import { signal } from '../../../data/board';
 import { opened } from '../../../state/recent';
 import { Glass, Pill } from '../../../ui/glass';
 import { Safe } from '../../../ui/Safe';
-import { HolderPane, useHolders } from '../../../ui/HolderMap';
+import { MapGround, holderFacts, pc, useHolders, type Holders, type MapCmd } from '../../../ui/HolderMap';
+import { Sheet, stopY } from '../../../ui/Sheet';
 import { Water } from '../../../ui/Water';
 import { FullButton, WIN } from '../../../ui/Window';
 import { CandleChart, type Zone } from '../../../ui/Chart';
@@ -33,6 +39,9 @@ import { setTokenOnScreen, tradesChain } from '../../../trade';
 import { useTrade, useWallet } from '../../../trade/useTrade';
 
 const TFS = Object.keys(TIMEFRAMES) as Timeframe[];
+const PAGES = ['chart', 'holders', 'safety', 'pool', 'plan'] as const;
+const BAR_H = 60;          // the token's band
+const PEEK_GUESS = 214;    // the peek's height until it is measured
 
 /* The token ground: the token's two colours, read from its logo by the bot
    (one image read per logo there, then memory; here, memory for the session). */
@@ -55,6 +64,47 @@ const planOf = (res: any, h: 'st' | 'lt') => {
 };
 const why = (e: any) => String((e && e.message) || e || 'unknown error').slice(0, 160);
 
+/* DiDo's verdict at the live price, in words: read from the engine's result,
+   nothing computed anew. */
+function verdictOf(res: any, info: any): { head: string; body: string; h: 'st' | 'lt' } | null {
+  if (!res) return null;
+  const h: 'st' | 'lt' = planOf(res, 'st') ? 'st' : 'lt';
+  const p = planOf(res, h);
+  const px = +info.price_usd || null;
+  const sig = signal({ score: res.score, price: px, st: planOf(res, 'st'), lt: planOf(res, 'lt'), native: !!res.native }, px, h);
+  const f = (v: number) => DD.fmtPrice(v);
+  const when = h === 'st' ? 'a trade of about a day' : 'a trade of a few weeks';
+  let body = '';
+  if (sig.k === 'go' && p) body = `The price sits in DiDo's buy zone (${f(p.lo)}–${f(p.hi)}) for ${when}. The plan sells at ${f(p.tp)}, ${Math.round((p.tp / (px || p.hi) - 1) * 100)}% above today's price.`;
+  else if (sig.word === 'wait for a dip' && p) body = `The price is ${sig.why.replace(' above zone', '')} above where DiDo would buy for ${when} (${f(p.lo)}–${f(p.hi)}). Wait for it to come down; the plan sells at ${f(p.tp)}.`;
+  else if (sig.word === 'past the sell level' && p) body = `The price is already past the plan's sell level (${f(p.tp)}). Buying now chases a move that has happened.`;
+  else if (sig.k === 'under' && p) body = `The price fell under DiDo's buy zone (${f(p.lo)}–${f(p.hi)}): the plan is out of date until the next read.`;
+  else if (sig.word === 'not a buy') body = `DiDo scores it ${res.score} of 100. Under 55 it is not a buy, whatever the chart looks like.`;
+  else if (sig.word === 'no setup') body = res.native ? 'Our own token: DiDo sets no trade plan for it.' : 'The price has no clear range to trade right now.';
+  else body = sig.why;
+  return { head: sig.word.charAt(0).toUpperCase() + sig.word.slice(1), body, h };
+}
+
+/* The safety checks DiDo's band shows on dido.surf (honeypot, mint, freeze,
+   owner, tax), as questions. Missing is "?", never "safe". */
+type Check = { q: string; a: string; state: 'ok' | 'bad' | 'none' };
+function checksOf(holders: Holders | null): Check[] {
+  const sec = holders && holders.base && holders.base.security;
+  if (!sec) return [];
+  const tri = (v: any, q: string, ok: string, bad: string): Check => v === true ? { q, a: ok, state: 'ok' } : v === false ? { q, a: bad, state: 'bad' } : { q, a: 'no data', state: 'none' };
+  const out: Check[] = [];
+  out.push(sec.honeypot === 'yes' ? { q: 'Can you sell it?', a: 'honeypot', state: 'bad' } : sec.honeypot === 'no' ? { q: 'Can you sell it?', a: 'sells ok', state: 'ok' } : { q: 'Can you sell it?', a: 'no data', state: 'none' });
+  out.push(tri(sec.renounced_mint, 'Can more be minted?', 'mint off', 'can mint'));
+  out.push(tri(sec.renounced_freeze, 'Can your tokens be frozen?', 'freeze off', 'can freeze'));
+  if (sec.owner_renounced != null) out.push(tri(sec.owner_renounced, 'Does someone own the contract?', 'renounced', 'owned'));
+  const tax = [sec.buy_tax, sec.sell_tax].map((t: any) => (t == null || t === '') ? null : +t);
+  if (tax[0] != null || tax[1] != null) {
+    const m = Math.max(tax[0] || 0, tax[1] || 0), hi = m <= 1 ? m * 100 : m;
+    out.push({ q: 'Does it take a tax?', a: `tax ${hi.toFixed(hi % 1 ? 1 : 0)}%`, state: hi >= 10 ? 'bad' : 'ok' });
+  }
+  return out;
+}
+
 export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
   const theme = useTheme();
@@ -65,7 +115,6 @@ export default function TokenScreen() {
   const [read, setRead] = useState<Read | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState('finding the pool');
-  const [dockH, setDockH] = useState(0);
   const [tint, setTint] = useState<[string, string?] | null>(null);
   const [tf, setTf] = useState<Timeframe>('1h');
   const [extra, setExtra] = useState<Partial<Record<Timeframe, Frame | null>>>({});
@@ -168,11 +217,66 @@ export default function TokenScreen() {
     Share.share({ message: `$${info.symbol} on ${DD.chainTag(info.chain)} · ${info.address}${res ? ` · DigitalDon score ${res.score}/100` : ''}` }).catch(() => {});
   };
 
+  /* ── the sheet's geometry: its full stop sits under the band, its peek is
+     what the peek's own content measures, its half a little over half the screen */
+  const barBottom = insets.top + 6 + BAR_H;
+  const sheetTop = barBottom + 8;
+  const sheetH = Math.max(320, winH - sheetTop);
+  const [peekH, setPeekH] = useState(PEEK_GUESS);
+  const [tabsH, setTabsH] = useState(44);
+  const peekV = Math.min(sheetH - 120, peekH + 20 + insets.bottom);   // + the handle row
+  const halfV = Math.min(sheetH - 48, Math.max(peekV + tabsH + 220, Math.round(winH * 0.6)));
+  const stops = [peekV, halfV, sheetH];
+  const [stop, setStop] = useState(0);
+  const y = useSharedValue(stopY(sheetH, peekV));
+  /* the map dims as the sheet rises over it */
+  const peekY = stopY(sheetH, peekV);
+  const dim = useAnimatedStyle(() => ({
+    opacity: interpolate(y.value, [peekY, 0], [0, 0.62], Extrapolation.CLAMP),
+  }));
+  /* at the peek the tabs sit under the phone's own buttons: they show as the sheet rises */
+  const tabsIn = useAnimatedStyle(() => ({
+    opacity: interpolate(y.value, [peekY, peekY - 48], [0, 1], Extrapolation.CLAMP),
+  }));
+  /* Android's back lowers a raised sheet before it leaves the token */
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (stop > 0) { setStop(0); return true; } return false; });
+    return () => sub.remove();
+  }, [stop]);
+
+  /* ── the pages, sideways: the tab underline follows the finger */
+  const [page, setPage] = useState(0);
+  const px = useSharedValue(0);
+  const pager = useRef<any>(null);
+  const onPager = useAnimatedScrollHandler({ onScroll: (e) => { px.value = e.contentOffset.x / Math.max(1, width); } });
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
+    if (i !== page) { setPage(i); Haptics.selectionAsync().catch(() => {}); }
+  };
+  const goPage = (i: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    setPage(i);
+    pager.current?.scrollTo({ x: i * width, animated: true });
+    if (stop === 0) setStop(1);
+  };
+  const tabW = (width - 24) / PAGES.length;
+  const underline = useAnimatedStyle(() => ({ transform: [{ translateX: px.value * tabW }] }));
+  /* a page's last lines stay above the screen's edge at every stop */
+  const bodyPad = (sheetH - stops[stop]) + insets.bottom + 28;
+
+  /* a holder picked in the list: the sheet drops to its peek and the map lights the wallet */
+  const mapCmd = useRef<MapCmd | null>(null);
+  const focusHolder = useCallback((addr: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setStop(0);
+    setTimeout(() => mapCmd.current?.focus(addr), 260);
+  }, []);
+
   const chartW = width - 24;
-  const chartH = 290;
+  const chartH = 280;
   const [chartFull, setChartFull] = useState(false);
   const [fullH, setFullH] = useState(0);
-  /* the timeframes and the waiting state, shared by the chart in the page and full screen */
+  /* the timeframes and the waiting state, shared by the chart in the sheet and full screen */
   const tfPills = TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />);
   const chartWait = (
     <View style={st.chartWait}>
@@ -181,12 +285,30 @@ export default function TokenScreen() {
           <View style={{ alignItems: 'center', gap: 10 }}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
     </View>
   );
-  /* the map leads the page and leaves room under it to scroll the page from */
-  const mapH = Math.round(Math.min(440, Math.max(300, winH * 0.44)));
+
+  const v = info ? verdictOf(res, info) : null;
+  const checks = checksOf(holders);
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Safe name="The water"><Water tint={tint} /></Safe>
+
+      {/* the ground: the holder map, from under the band to the sheet's peek */}
+      <View collapsable={false} style={[st.ground, { top: barBottom + 2, bottom: peekV + 4 }]}>
+        {info && <Safe name="The holder map"><MapGround info={info} holders={holders} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} cmd={mapCmd} /></Safe>}
+        {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
+        {err && (
+          <Glass solid style={st.errBox} radius={20}>
+            <Text style={[st.errTitle, { color: theme.ink }]}>This token did not load.</Text>
+            <Text style={[st.err, { color: theme.mute, fontFamily: theme.mono }]} selectable>{err}</Text>
+            <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+          </Glass>
+        )}
+      </View>
+      <Animated.View pointerEvents={stop > 0 ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { top: barBottom, backgroundColor: '#000' }, dim]}>
+        <Pressable style={{ flex: 1 }} onPress={() => setStop(0)} accessibilityLabel="Lower the sheet" />
+      </Animated.View>
+
       <View style={[st.bar, { marginTop: insets.top + 6 }]}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={st.iconBtn}>
           <Text style={[st.icon, { color: theme.ink }]}>‹</Text>
@@ -213,180 +335,269 @@ export default function TokenScreen() {
         </Pressable>
       </View>
 
-      {/* the page ends above the Buy / Sell dock, measured: a fixed gap left
-          the pool's last lines under it on a phone with a button bar */}
-      <ScrollView contentContainerStyle={{ paddingBottom: canTrade ? Math.max(dockH, insets.bottom + 110) + 16 : insets.bottom + 40 }}>
-        {err && (
-          <Glass solid style={st.errBox} radius={20}>
-            <Text style={[st.errTitle, { color: theme.ink }]}>This token did not load.</Text>
-            <Text style={[st.err, { color: theme.mute, fontFamily: theme.mono }]} selectable>{err}</Text>
-            <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
-          </Glass>
-        )}
-        {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
-        {info && (
-          <>
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} /></Safe>
-            <Safe name="In short"><InShort res={res} info={info} holders={holders} theme={theme} /></Safe>
+      {info && (
+        <Sheet top={sheetTop} height={sheetH} stops={stops} index={stop} onIndex={setStop} y={y}
+          head={
+            <>
+              {/* the peek: what a first look wants */}
+              <View onLayout={e => setPeekH(Math.ceil(e.nativeEvent.layout.height))} style={st.peek}>
+                <View style={st.peekRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={st.kickRow}>
+                      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>IN SHORT</Text>
+                      {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
+                    </View>
+                    {v ? (
+                      <>
+                        <Text style={[st.verdict, { color: theme.ink }]} numberOfLines={1}>{v.head}</Text>
+                        <Text style={[st.scoreLine, { color: theme.mute }]} numberOfLines={1}>
+                          {res.native ? res.nativeBadge : `Score ${res.score} of 100 · ${res.score >= 55 ? 'over the 55 a buy needs' : 'a buy starts at 55'}`}
+                        </Text>
+                      </>
+                    ) : read ? (
+                      <>
+                        <Text style={[st.verdict, { color: theme.ink }]} numberOfLines={1}>No score yet</Text>
+                        <Text style={[st.scoreLine, { color: theme.mute }]} numberOfLines={2}>{read.note || 'Too little history to read.'}</Text>
+                      </>
+                    ) : err ? (
+                      <Text style={[st.scoreLine, { color: theme.mute, marginTop: 6 }]} numberOfLines={2}>The read stopped. Try again above.</Text>
+                    ) : (
+                      <View style={st.reading}><ActivityIndicator size="small" color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>
+                    )}
+                  </View>
+                  {res && <Ring score={res.score} theme={theme} />}
+                </View>
+                <View style={st.pxRow}>
+                  <Text style={[st.pxBig, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{DD.fmtPrice(info.price_usd)}</Text>
+                  <Change pct={info.price_change_24h} theme={theme} size={13} />
+                  <View style={{ flex: 1 }} />
+                  <Text style={[st.pxMc, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>MC {DD.fmtLarge(info.market_cap || info.fdv)}</Text>
+                </View>
+                {canTrade ? (
+                  <View style={st.tradeRow}>
+                    <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
+                      <Text style={[st.tradeTxt, { color: theme.contrastInk }]}>Buy</Text>
+                    </Pressable>
+                    <Pressable onPress={() => openTrade('sell')} style={({ pressed }) => [st.trade, { borderWidth: 1, borderColor: theme.hair, opacity: pressed ? 0.7 : 1 }]}>
+                      <Text style={[st.tradeTxt, { color: theme.ink }]}>Sell</Text>
+                    </Pressable>
+                  </View>
+                ) : v ? (
+                  <Text style={[st.peekBody, { color: theme.mute }]} numberOfLines={3}>{v.body}</Text>
+                ) : null}
+              </View>
+              {/* the pages' tabs: tap one, or swipe the pages under them */}
+              <Animated.View onLayout={e => setTabsH(Math.ceil(e.nativeEvent.layout.height))} style={[st.tabs, { borderColor: theme.line }, tabsIn]}>
+                {PAGES.map((p, i) => (
+                  <Pressable key={p} onPress={() => goPage(i)} style={[st.tab, { width: tabW }]} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: page === i }}>
+                    <Text numberOfLines={1} style={[st.tabTxt, { color: page === i ? theme.ink : theme.faint, fontFamily: theme.mono }]}>{p.toUpperCase()}</Text>
+                  </Pressable>
+                ))}
+                <Animated.View style={[st.tabLine, { width: tabW - 20, backgroundColor: theme.ink }, underline]} />
+              </Animated.View>
+            </>
+          }>
+          <Animated.ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onPager} scrollEventThrottle={16}
+            onMomentumScrollEnd={settle} nestedScrollEnabled style={{ flex: 1 }}>
+            {/* CHART */}
+            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
+              <Safe name="The chart">
+                <View style={st.chartWin}>
+                  <View style={[st.tfs, { paddingRight: WIN.btn + WIN.inset + 6 }]}>
+                    <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
+                    <View style={{ flex: 1 }} />
+                    {tfPills}
+                  </View>
+                  <FullButton onPress={() => setChartFull(true)} />
+                  <View style={{ height: chartH }}>
+                    {frame && !chartFull ? (
+                      <CandleChart frame={frame} zones={zones} theme={theme} width={chartW} height={chartH} />
+                    ) : frame ? null : chartWait}
+                  </View>
+                  {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
+                  <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>SWIPE · PINCH · DRAG THE PRICES TO STRETCH · HOLD FOR A CANDLE · DATA BY COINGECKO</Text>
+                </View>
+              </Safe>
+            </ScrollView>
+            {/* HOLDERS */}
+            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
+              <Safe name="The holders"><HoldersPage holders={holders} theme={theme} onPick={focusHolder} /></Safe>
+            </ScrollView>
+            {/* SAFETY */}
+            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
+              <Safe name="The safety checks"><SafetyPage checks={checks} holders={holders} theme={theme} /></Safe>
+            </ScrollView>
+            {/* POOL */}
+            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
+              <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
+            </ScrollView>
+            {/* PLAN */}
+            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
+              {res ? (
+                <>
+                  {v && <Safe name="The ladder"><Ladder res={res} info={info} h={v.h} body={v.body} theme={theme} /></Safe>}
+                  <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>
+                  <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>
+                </>
+              ) : <Text style={[st.empty, { color: theme.mute }]}>{read ? (read.note || 'No plan without a score.') : 'Reading the chart…'}</Text>}
+            </ScrollView>
+          </Animated.ScrollView>
+        </Sheet>
+      )}
 
-            <View style={st.price}>
-              <Text style={[st.name, { color: theme.mute }]} numberOfLines={1}>{info.name}</Text>
-              <View style={st.priceLine}>
-                <Text style={[st.priceText, { color: theme.ink, fontFamily: theme.mono }]} adjustsFontSizeToFit numberOfLines={1}>{DD.fmtPrice(info.price_usd)}</Text>
-                <Change pct={info.price_change_24h} theme={theme} size={14} />
+      {info && (
+        <Modal visible={chartFull} animationType="fade" onRequestClose={() => setChartFull(false)} statusBarTranslucent>
+          <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
+            <Water />
+            <View style={[st.fullTop, { paddingTop: insets.top + WIN.inset, paddingRight: WIN.btn + WIN.inset + 8 }]}>
+              <TokenLogo uri={info.image_url} symbol={info.symbol} size={28} theme={theme} />
+              <View style={{ flexShrink: 1, minWidth: 0 }}>
+                <Text style={[st.fullSym, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[st.fullPx, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{DD.fmtPrice(info.price_usd)}</Text>
+                  <Change pct={info.price_change_24h} theme={theme} size={11} />
+                </View>
               </View>
             </View>
-
-            <Safe name="The chart">
-            <Glass style={st.chartPane} radius={24}>
-            <View style={[st.tfs, { paddingRight: WIN.btn + WIN.inset + 6 }]}>
+            <FullButton open top={insets.top + WIN.inset} onPress={() => setChartFull(false)} />
+            <View style={[st.tfs, { paddingTop: 12 }]}>
               <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
               <View style={{ flex: 1 }} />
               {tfPills}
             </View>
-            <FullButton onPress={() => setChartFull(true)} />
-            <View style={{ height: chartH }}>
-              {frame && !chartFull ? (
-                <CandleChart frame={frame} zones={zones} theme={theme} width={chartW} height={chartH} />
+            <View style={{ flex: 1 }} onLayout={(e) => setFullH(Math.floor(e.nativeEvent.layout.height))}>
+              {chartFull && frame && fullH > 0 ? (
+                <CandleChart full frame={frame} zones={zones} theme={theme} width={width} height={fullH} />
               ) : frame ? null : chartWait}
             </View>
-            {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>SWIPE · PINCH · DRAG THE PRICES TO STRETCH · HOLD FOR A CANDLE · DATA BY COINGECKO</Text>
-            </Glass>
-            </Safe>
-            <Modal visible={chartFull} animationType="fade" onRequestClose={() => setChartFull(false)} statusBarTranslucent>
-              <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
-                <Water />
-                <View style={[st.fullTop, { paddingTop: insets.top + WIN.inset, paddingRight: WIN.btn + WIN.inset + 8 }]}>
-                  <TokenLogo uri={info.image_url} symbol={info.symbol} size={28} theme={theme} />
-                  <View style={{ flexShrink: 1, minWidth: 0 }}>
-                    <Text style={[st.fullSym, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={[st.fullPx, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{DD.fmtPrice(info.price_usd)}</Text>
-                      <Change pct={info.price_change_24h} theme={theme} size={11} />
-                    </View>
-                  </View>
-                </View>
-                <FullButton open top={insets.top + WIN.inset} onPress={() => setChartFull(false)} />
-                <View style={[st.tfs, { paddingTop: 12 }]}>
-                  <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
-                  <View style={{ flex: 1 }} />
-                  {tfPills}
-                </View>
-                <View style={{ flex: 1 }} onLayout={(e) => setFullH(Math.floor(e.nativeEvent.layout.height))}>
-                  {chartFull && frame && fullH > 0 ? (
-                    <CandleChart full frame={frame} zones={zones} theme={theme} width={width} height={fullH} />
-                  ) : frame ? null : chartWait}
-                </View>
-                <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono, paddingBottom: insets.bottom + 10, paddingTop: 8 }]}>DRAG ANY WAY · PINCH FOR TIME · DRAG THE PRICES TO STRETCH · DOUBLE-TAP TO FIT</Text>
-              </GestureHandlerRootView>
-            </Modal>
-
-            {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
-            {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
-            <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
-          </>
-        )}
-      </ScrollView>
-      {canTrade && (
-        <View onLayout={e => setDockH(Math.ceil(e.nativeEvent.layout.height))} style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.bg, borderColor: theme.glassLine }]}>
-          {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
-          <View style={st.dockRow}>
-            <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
-              <Text style={[st.tradeTxt, { color: theme.contrastInk }]}>Buy</Text>
-            </Pressable>
-            <Pressable onPress={() => openTrade('sell')} style={({ pressed }) => [st.trade, { borderWidth: 1, borderColor: theme.hair, opacity: pressed ? 0.7 : 1 }]}>
-              <Text style={[st.tradeTxt, { color: theme.ink }]}>Sell</Text>
-            </Pressable>
-          </View>
-        </View>
+            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono, paddingBottom: insets.bottom + 10, paddingTop: 8 }]}>DRAG ANY WAY · PINCH FOR TIME · DRAG THE PRICES TO STRETCH · DOUBLE-TAP TO FIT</Text>
+          </GestureHandlerRootView>
+        </Modal>
       )}
       {trade && <Safe name="Trading"><TradeSheet trade={trade} theme={theme} /></Safe>}
     </View>
   );
 }
 
-function Gauge({ score, theme }: { score: number; theme: Theme }) {
-  const size = 132, sw = 9, r = (size - sw) / 2, cx = size / 2, cy = size / 2;
-  const arc = (from: number, to: number) => {
-    return Skia.PathBuilder.Make().addArc({ x: cx - r, y: cy - r, width: r * 2, height: r * 2 }, from, to - from).build();
-  };
-  const start = 135, sweep = 270;
+/* The score as a ring: ink up to the score, a tick at 55, where a buy starts. */
+function Ring({ score, theme }: { score: number; theme: Theme }) {
+  const size = 58, sw = 5, r = (size - sw) / 2, c = size / 2;
+  const oval = { x: c - r, y: c - r, width: r * 2, height: r * 2 };
+  const track = Skia.PathBuilder.Make().addArc(oval, 0, 359.9).build();
+  const done = Skia.PathBuilder.Make().addArc(oval, -90, 360 * Math.max(0.01, Math.min(1, score / 100))).build();
+  const a = (-90 + 360 * 0.55) * Math.PI / 180;
+  const tick = Skia.PathBuilder.Make().moveTo(c + Math.cos(a) * (r - 5), c + Math.sin(a) * (r - 5)).lineTo(c + Math.cos(a) * (r + 3), c + Math.sin(a) * (r + 3)).build();
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size }} accessibilityLabel={`Score ${score} of 100`}>
       <Canvas style={{ width: size, height: size }}>
-        <Path path={arc(start, start + sweep)} style="stroke" strokeWidth={sw} strokeCap="round" color={inkA(theme, 0.1)} />
-        <Path path={arc(start, start + sweep * Math.max(0.01, Math.min(1, score / 100)))} style="stroke" strokeWidth={sw} strokeCap="round" color={theme.ink} />
+        <Path path={track} style="stroke" strokeWidth={sw} color={inkA(theme, 0.12)} />
+        <Path path={done} style="stroke" strokeWidth={sw} strokeCap="round" color={theme.ink} />
+        <Path path={tick} style="stroke" strokeWidth={1.5} color={inkA(theme, 0.55)} />
       </Canvas>
-      <View style={StyleSheet.absoluteFill}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: theme.ink, fontSize: 40, fontWeight: '700', fontFamily: theme.mono, letterSpacing: -1 }}>{score}</Text>
-          <Text style={{ color: theme.faint, fontSize: 10, fontFamily: theme.mono, marginTop: -2 }}>/ 100</Text>
-        </View>
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Text style={[st.ringNum, { color: theme.ink, fontFamily: theme.mono }]}>{score}</Text>
       </View>
     </View>
   );
 }
 
-/* ── IN SHORT: what a first look wants, in words: DiDo's verdict at the
-   live price, the plan's two prices, and the safety checks DiDo's band shows
-   on dido.surf (honeypot, mint, freeze, owner, tax). Missing is "?", never
-   "safe". Everything here is read from the engine's result and the holder
-   read the page already has: nothing is computed anew. */
-function InShort({ res, info, holders, theme }: { res: any; info: any; holders: any; theme: Theme }) {
-  const sec = holders && holders.base && holders.base.security;
-  if (!res && !sec) return null;
-  let head = '', body = '';
-  if (res) {
-    const h: 'st' | 'lt' = planOf(res, 'st') ? 'st' : 'lt';
-    const p = planOf(res, h);
-    const px = +info.price_usd || null;
-    const sig = signal({ score: res.score, price: px, st: planOf(res, 'st'), lt: planOf(res, 'lt'), native: !!res.native }, px, h);
-    const f = (v: number) => DD.fmtPrice(v);
-    const when = h === 'st' ? 'a trade of about a day' : 'a trade of a few weeks';
-    head = sig.word.charAt(0).toUpperCase() + sig.word.slice(1);
-    if (sig.k === 'go' && p) body = `The price sits in DiDo's buy zone (${f(p.lo)}–${f(p.hi)}) for ${when}. The plan sells at ${f(p.tp)}, ${Math.round((p.tp / (px || p.hi) - 1) * 100)}% above today's price.`;
-    else if (sig.word === 'wait for a dip' && p) body = `The price is ${sig.why.replace(' above zone', '')} above where DiDo would buy for ${when} (${f(p.lo)}–${f(p.hi)}). Wait for it to come down; the plan sells at ${f(p.tp)}.`;
-    else if (sig.word === 'past the sell level' && p) body = `The price is already past the plan's sell level (${f(p.tp)}). Buying now chases a move that has happened.`;
-    else if (sig.k === 'under' && p) body = `The price fell under DiDo's buy zone (${f(p.lo)}–${f(p.hi)}): the plan is out of date until the next read.`;
-    else if (sig.word === 'not a buy') body = `DiDo scores it ${res.score} of 100. Under 55 it is not a buy, whatever the chart looks like.`;
-    else if (sig.word === 'no setup') body = res.native ? 'Our own token: DiDo sets no trade plan for it.' : 'The price has no clear range to trade right now.';
-    else body = sig.why;
-  }
-  const items: [string, 'ok' | 'bad' | 'none', string][] = [];
-  if (sec) {
-    const tri = (v: any, ok: string, bad: string, what: string): [string, 'ok' | 'bad' | 'none', string] => v === true ? [ok, 'ok', what] : v === false ? [bad, 'bad', what] : [`${what} ?`, 'none', what];
-    items.push(sec.honeypot === 'yes' ? ['honeypot', 'bad', 'sell'] : sec.honeypot === 'no' ? ['sells ok', 'ok', 'sell'] : ['honeypot ?', 'none', 'sell']);
-    items.push(tri(sec.renounced_mint, 'mint off', 'can mint', 'mint'));
-    items.push(tri(sec.renounced_freeze, 'freeze off', 'can freeze', 'freeze'));
-    if (sec.owner_renounced != null) items.push(tri(sec.owner_renounced, 'renounced', 'owned', 'owner'));
-    const tax = [sec.buy_tax, sec.sell_tax].map((t: any) => (t == null || t === '') ? null : +t);
-    if (tax[0] != null || tax[1] != null) {
-      const m = Math.max(tax[0] || 0, tax[1] || 0), hi = m <= 1 ? m * 100 : m;
-      items.push([`tax ${hi.toFixed(hi % 1 ? 1 : 0)}%`, hi >= 10 ? 'bad' : 'ok', 'tax']);
-    }
-  }
-  const bad = items.filter(i => i[1] === 'bad').length;
+/* ── HOLDERS: the three facts, the quality note, and the top wallets; a
+   wallet picked here is lit on the map. */
+function HoldersPage({ holders, theme, onPick }: { holders: Holders | null; theme: Theme; onPick: (addr: string) => void }) {
+  if (!holders) return <Text style={[st.empty, { color: theme.mute }]}>No holder map for this chain yet.</Text>;
+  const d = holders.full || holders.base;
+  if (!d) return <Text style={[st.empty, { color: theme.mute }]}>{holders.state === 'failed' ? (holders.note || 'Holder data is not available right now.') : 'Reading the holders…'}</Text>;
+  const facts = holderFacts(holders);
+  const owners = ((d.top_owners || []) as any[]).filter(o => o && !o.beyond && typeof o.address === 'string').slice(0, 20);
+  const top = Math.max(0.0001, ...owners.map(o => +o.pct || 0));
   return (
-    <View style={[st.card, { backgroundColor: theme.pane, borderColor: theme.glassLine, marginTop: 10 }]}>
-      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>IN SHORT</Text>
-      {!!head && <Text style={[st.shortHead, { color: theme.ink }]}>{head}</Text>}
-      {!!body && <Text style={[st.shortBody, { color: theme.mute }]}>{body}</Text>}
-      {items.length > 0 && (
-        <>
-          <View style={st.secRow}>
-            {items.map(([word, state]) => (
-              <View key={word} style={[st.secPill, { borderColor: state === 'bad' ? theme.ink : theme.glassLine, borderStyle: state === 'none' ? 'dashed' : 'solid' }]}>
-                <View style={[st.secDot, state === 'ok' ? { backgroundColor: theme.ink } : state === 'bad' ? { borderWidth: 1.5, borderColor: theme.ink } : { borderWidth: 1, borderColor: theme.faint, borderStyle: 'dashed' }]} />
-                <Text numberOfLines={1} style={[st.secTxt, { color: state === 'none' ? theme.faint : theme.ink, fontWeight: state === 'bad' ? '700' : '400' }]}>{word}</Text>
-              </View>
-            ))}
+    <View style={st.pagePad}>
+      <View style={st.facts}>
+        {facts.map(([k, val]) => (
+          <View key={k} style={[st.fact, { backgroundColor: theme.dot }]}>
+            <Text style={[st.factV, { color: theme.ink, fontFamily: theme.mono }]}>{val}</Text>
+            <Text style={[st.factK, { color: theme.mute }]} numberOfLines={2}>{k}</Text>
           </View>
-          <Text style={[st.secNote, { color: theme.faint }]}>
-            {bad ? `${bad} check${bad > 1 ? 's' : ''} to read twice: ` : 'Safety checks: '}can you sell it, can more be minted, can your tokens be frozen, does it take a tax. A "?" means no data, never safe.
-          </Text>
-        </>
-      )}
+        ))}
+      </View>
+      {!!d.quality_note && <Text style={[st.quality, { color: theme.mute }]}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
+      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono, marginTop: 18 }]}>TOP WALLETS · TAP ONE TO FIND IT ON THE MAP</Text>
+      {owners.map((o, i) => {
+        const tag = String(o.label || o.kind || '').trim();
+        return (
+          <Pressable key={o.address} onPress={() => onPick(o.address)} style={({ pressed }) => [st.holder, { borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={[st.holderRank, { color: theme.faint, fontFamily: theme.mono }]}>{i + 1}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={st.holderTop}>
+                <Text style={[st.holderAddr, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{o.address.slice(0, 6)}…{o.address.slice(-4)}</Text>
+                {!!tag && <Text style={[st.holderTag, { color: theme.mute, borderColor: theme.hair }]} numberOfLines={1}>{tag}</Text>}
+              </View>
+              <View style={[st.holderTrack, { backgroundColor: theme.dot }]}>
+                <View style={[st.holderFill, { width: `${Math.max(2, (+o.pct || 0) / top * 100)}%`, backgroundColor: inkA(theme, 0.55) }]} />
+              </View>
+            </View>
+            <Text style={[st.holderPct, { color: theme.ink, fontFamily: theme.mono }]}>{pc(+o.pct)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ── SAFETY: each check as the question a buyer asks, and its answer. */
+function SafetyPage({ checks, holders, theme }: { checks: Check[]; holders: Holders | null; theme: Theme }) {
+  if (!checks.length) {
+    const msg = !holders ? 'No safety checks for this chain yet.' : holders.state === 'base' ? 'Reading the checks…' : 'No safety data for this token right now.';
+    return <Text style={[st.empty, { color: theme.mute }]}>{msg}</Text>;
+  }
+  const bad = checks.filter(c => c.state === 'bad').length;
+  return (
+    <View style={st.pagePad}>
+      <Text style={[st.safetyHead, { color: theme.ink }]}>{bad ? `${bad} check${bad > 1 ? 's' : ''} to read twice` : 'Nothing flagged'}</Text>
+      {checks.map(c => (
+        <View key={c.q} style={[st.check, { borderColor: theme.line }]}>
+          <Text style={[st.checkQ, { color: theme.ink }]}>{c.q}</Text>
+          <View style={[st.checkA, { borderColor: c.state === 'bad' ? theme.ink : theme.glassLine, borderStyle: c.state === 'none' ? 'dashed' : 'solid' }]}>
+            <View style={[st.checkDot, c.state === 'ok' ? { backgroundColor: theme.ink } : c.state === 'bad' ? { borderWidth: 1.5, borderColor: theme.ink } : { borderWidth: 1, borderColor: theme.faint, borderStyle: 'dashed' }]} />
+            <Text numberOfLines={1} style={[st.checkTxt, { color: c.state === 'none' ? theme.faint : theme.ink, fontWeight: c.state === 'bad' ? '700' : '400' }]}>{c.a}</Text>
+          </View>
+        </View>
+      ))}
+      <Text style={[st.quality, { color: theme.faint }]}>"No data" means the check could not be read, never that it is safe.</Text>
+    </View>
+  );
+}
+
+/* ── PLAN: the plan's prices on one ladder, the live price among them. */
+function Ladder({ res, info, h, body, theme }: { res: any; info: any; h: 'st' | 'lt'; body: string; theme: Theme }) {
+  const p = planOf(res, h);
+  const now = +info.price_usd || null;
+  const H = 200, pad = 14;
+  if (!p) return <View style={st.pagePad}><Text style={[st.quality, { color: theme.mute, marginTop: 0 }]}>{body}</Text></View>;
+  const vals = [p.lo, p.hi, p.tp, ...(now ? [now] : [])];
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(hi - lo, hi * 0.02);
+  const yOf = (x: number) => pad + (1 - (x - lo) / span) * (H - pad * 2);
+  /* labels keep 20 px apart, from the top down */
+  const marks = [
+    { k: 'sell', y: yOf(p.tp), text: `sell at ${DD.fmtPrice(p.tp)}`, strong: true },
+    { k: 'zone', y: (yOf(p.hi) + yOf(p.lo)) / 2, text: `buy ${DD.fmtPrice(p.lo)}–${DD.fmtPrice(p.hi)}`, strong: false },
+    ...(now ? [{ k: 'now', y: yOf(now), text: `now ${DD.fmtPrice(now)}`, strong: true }] : []),
+  ].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < marks.length; i++) if (marks[i].y - marks[i - 1].y < 20) marks[i].y = marks[i - 1].y + 20;
+  const zTop = yOf(p.hi), zH = Math.max(4, yOf(p.lo) - zTop);
+  return (
+    <View style={st.pagePad}>
+      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>{h === 'st' ? 'SHORT-TERM PLAN · ABOUT A DAY' : 'LONG-TERM PLAN · A FEW WEEKS'}</Text>
+      <View style={[st.ladder, { height: H + 12 }]}>
+        <View style={[st.ladderRail, { backgroundColor: theme.hair, top: pad, height: H - pad * 2 }]} />
+        <View style={[st.ladderZone, { top: zTop, height: zH, backgroundColor: inkA(theme, 0.14), borderColor: theme.hair }]} />
+        <View style={[st.ladderTp, { top: yOf(p.tp), backgroundColor: theme.ink }]} />
+        {now && <View style={[st.ladderNow, { top: yOf(now) - 6, backgroundColor: theme.ink, borderColor: theme.bg }]} />}
+        {marks.map(m => (
+          <Text key={m.k} numberOfLines={1} style={[st.ladderLbl, { top: m.y - 9, color: m.strong ? theme.ink : theme.mute, fontFamily: theme.mono }]}>{m.text}</Text>
+        ))}
+      </View>
+      <Text style={[st.quality, { color: theme.mute }]}>{body}</Text>
     </View>
   );
 }
@@ -421,9 +632,8 @@ function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
       </View>
       {explain && <Text style={[st.thesis, { color: theme.mute }]}>DiDo reads the chart and gives it a score from 0 to 100. From 55 up it can be a buy; the plan below says at what price.</Text>}
       <View style={st.scoreRow}>
-        <Gauge score={res.score} theme={theme} />
         <View style={{ flex: 1, gap: 6 }}>
-          <Text style={[st.verdict, { color: theme.ink }]}>{DD.scoreLabel(res.score)}</Text>
+          <Text style={[st.scoreVerdict, { color: theme.ink }]}>{DD.scoreLabel(res.score)}</Text>
           {res.native ? (
             <View style={[st.badge, { borderColor: theme.ink }]}>
               <Text style={[st.badgeText, { color: theme.ink, fontFamily: theme.mono }]}>{res.nativeBadge}</Text>
@@ -510,30 +720,47 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
 }
 
 const st = StyleSheet.create({
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
-  dockRow: { flexDirection: 'row', gap: 10 },
-  who: { fontSize: 10, letterSpacing: 1, textAlign: 'center' },
-  trade: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  tradeTxt: { fontSize: 16, fontWeight: '700' },
-  bar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, height: 60, borderRadius: 30, paddingHorizontal: 4, gap: 2, backgroundColor: THEME.band, borderColor: THEME.glassLine, borderWidth: StyleSheet.hairlineWidth },
+  // its own layer: the map's full-screen button (zIndex 20) must stay under the sheet
+  ground: { position: 'absolute', left: 0, right: 0, zIndex: 0 },
+  bar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, height: BAR_H, borderRadius: 30, paddingHorizontal: 4, gap: 2, backgroundColor: THEME.band, borderColor: THEME.glassLine, borderWidth: StyleSheet.hairlineWidth },
   barSub: { fontSize: 11, marginTop: 1 },
-  // the timeframes row is centred on the full-screen button (ui/Window.tsx; small pills are 30 high)
-  chartPane: { marginHorizontal: 12, paddingTop: WIN.inset + (WIN.btn - 30) / 2, paddingBottom: 8 },
-  live: { fontSize: 10, letterSpacing: 1.2, opacity: 0.8 },
-  errBox: { margin: 14, padding: 16 },
-  errTitle: { fontSize: 15, fontWeight: '700' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 28, lineHeight: 32 },
   iconSm: { fontSize: 20 },
   title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   titleText: { fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  errBox: { margin: 14, padding: 16 },
+  errTitle: { fontSize: 15, fontWeight: '700' },
   err: { fontSize: 12, marginTop: 6, lineHeight: 17 },
   loading: { paddingTop: 80, alignItems: 'center', gap: 12 },
   loadingText: { fontSize: 10, letterSpacing: 1.6 },
-  price: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10 },
-  name: { fontSize: 13 },
-  priceLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 2 },
-  priceText: { fontSize: 34, fontWeight: '600', letterSpacing: -1, flexShrink: 1 },
+  // the peek
+  peek: { paddingHorizontal: 18, paddingBottom: 12 },
+  peekRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  kickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  who: { fontSize: 10, letterSpacing: 1, flex: 1, textAlign: 'right' },
+  verdict: { fontSize: 23, fontWeight: '700', marginTop: 4, letterSpacing: -0.3 },
+  scoreLine: { fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46 },
+  ringNum: { fontSize: 17, fontWeight: '700', letterSpacing: -0.5 },
+  pxRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 12 },
+  pxBig: { fontSize: 25, fontWeight: '600', letterSpacing: -0.8, flexShrink: 1 },
+  pxMc: { fontSize: 12, flexShrink: 0 },
+  peekBody: { fontSize: 13.5, lineHeight: 19, marginTop: 10 },
+  tradeRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  trade: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  tradeTxt: { fontSize: 16, fontWeight: '700' },
+  // the tabs
+  tabs: { flexDirection: 'row', marginHorizontal: 12, borderBottomWidth: StyleSheet.hairlineWidth, height: 42 },
+  tab: { height: 42, alignItems: 'center', justifyContent: 'center' },
+  tabTxt: { fontSize: 10.5, letterSpacing: 1.3, fontWeight: '700' },
+  tabLine: { position: 'absolute', left: 10, bottom: -1, height: 2, borderRadius: 1 },
+  // the pages
+  pagePad: { paddingHorizontal: 18, paddingTop: 14 },
+  empty: { paddingHorizontal: 18, paddingTop: 22, fontSize: 14, lineHeight: 20 },
+  // the timeframes row is centred on the full-screen button (ui/Window.tsx; small pills are 30 high)
+  chartWin: { marginHorizontal: 12, marginTop: 6, paddingTop: WIN.inset + (WIN.btn - 30) / 2 },
+  live: { fontSize: 10, letterSpacing: 1.2, opacity: 0.8 },
   tfs: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingBottom: 8 },
   chartWait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   note: { paddingHorizontal: 18, paddingTop: 6, fontSize: 11 },
@@ -541,28 +768,46 @@ const st = StyleSheet.create({
   fullTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, minHeight: WIN.btn },
   fullSym: { fontSize: 16, fontWeight: '700' },
   fullPx: { fontSize: 12 },
+  facts: { flexDirection: 'row', gap: 8 },
+  fact: { flex: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 10, gap: 2 },
+  factV: { fontSize: 17, fontWeight: '700' },
+  factK: { fontSize: 11, lineHeight: 14 },
+  quality: { fontSize: 13, lineHeight: 18, marginTop: 12 },
+  holder: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  holderRank: { width: 18, fontSize: 11, textAlign: 'right' },
+  holderTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  holderAddr: { fontSize: 13, flexShrink: 1 },
+  holderTag: { fontSize: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, flexShrink: 1 },
+  holderTrack: { height: 3, borderRadius: 2, marginTop: 6, overflow: 'hidden' },
+  holderFill: { height: 3, borderRadius: 2 },
+  holderPct: { fontSize: 13, minWidth: 48, textAlign: 'right' },
+  safetyHead: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  checkQ: { flex: 1, fontSize: 15 },
+  checkA: { height: 30, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  checkDot: { width: 7, height: 7, borderRadius: 4 },
+  checkTxt: { fontSize: 12.5 },
+  ladder: { marginTop: 10 },
+  ladderRail: { position: 'absolute', left: 24, width: 2, borderRadius: 1 },
+  ladderZone: { position: 'absolute', left: 8, width: 34, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
+  ladderTp: { position: 'absolute', left: 8, width: 34, height: 2, borderRadius: 1 },
+  ladderNow: { position: 'absolute', left: 19, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
+  ladderLbl: { position: 'absolute', left: 56, right: 0, fontSize: 12.5, lineHeight: 18 },
   card: { marginHorizontal: 14, marginTop: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
   cap: { fontSize: 9.5, letterSpacing: 1.4 },
   capRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   explain: { height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 9, justifyContent: 'center' },
   explainTxt: { fontSize: 9.5, letterSpacing: 1 },
   mean: { fontSize: 11.5, lineHeight: 15, marginTop: 2 },
-  shortHead: { fontSize: 20, fontWeight: '700', marginTop: 8 },
-  shortBody: { fontSize: 14, lineHeight: 20, marginTop: 4 },
-  secRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  secPill: { height: 28, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  secDot: { width: 7, height: 7, borderRadius: 4 },
-  secTxt: { fontSize: 12 },
-  secNote: { fontSize: 11, lineHeight: 15, marginTop: 8 },
   scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8, marginBottom: 8 },
-  verdict: { fontSize: 17, fontWeight: '700' },
+  scoreVerdict: { fontSize: 17, fontWeight: '700' },
   thesis: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   badge: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
   badgeText: { fontSize: 10, letterSpacing: 0.6 },
   kv: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   k: { fontSize: 11, width: 74, letterSpacing: 0.3 },
   v: { flex: 1, fontSize: 13 },
-  plans: { gap: 10, marginHorizontal: 14, marginTop: 10 },
+  plans: { gap: 10, marginHorizontal: 14, marginTop: 14 },
   plan: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 6 },
   planHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
   planTitle: { fontSize: 14, fontWeight: '700' },
