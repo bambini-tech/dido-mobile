@@ -45,6 +45,10 @@ it, so every session keeps it ready to review:
 - **`main` holds the work.** Each session's branch goes to `main` by a pull
   request with a full description (what and why, versions, changes, how it
   was verified, what needs the owner), so the history explains itself.
+  The description is technical: the release, the fixes and changes, how
+  they were verified. **Never quote the owner's chat messages in it**
+  (owner, 2026-12-07: it reads unprofessional); state the problem and the
+  goal in plain words instead.
 - **The README is the first thing a reviewer reads.** It says what the app
   is, how CoinGecko's API is its backbone (which reads, the Analyst key on
   DiDo's backend, never on the phone), what is new, and how to install and
@@ -100,11 +104,10 @@ logos). Every new style gets a name of its own.
 
 ## Windows: one layout, the same everywhere
 
-Decided 2026-12-07 by the owner: "the full screen button for the discovery
-view on the main homepage, the cluster scan & the chart should be at the
-same position ... usually those buttons are in the top right corner of a
-window ... we should make it a standard design choice so our rules and
-decisions repeat and communicate a clean system with premium UI".
+Decided 2026-12-07 by the owner: the full-screen button of the home's
+field, the holder map and the chart sits in the same place, the top-right
+corner of its window, as on a desktop window. It is a standing design rule,
+so the app's choices repeat and read as one clean, premium system.
 
 - A window is a glass card with something you can move inside it: today the
   home's field, the holder map and the chart. Each one that opens full
@@ -130,8 +133,8 @@ decisions repeat and communicate a clean system with premium UI".
 ## Wallets: any Android phone, Seeker first
 
 Decided 2026-12-07 by the owner, after "Connect wallet" opened Phantom on a
-Samsung without connecting: "we need to be easy to use and connect with all
-kinds of phones, not only solana seeker phones".
+Samsung without connecting: connecting a wallet is easy on every Android
+phone, not only on the Solana Seeker.
 
 - Phantom and Solflare are reached by their own documented app links
   (`src/trade/deeplink.ts`), the way they support native apps on every

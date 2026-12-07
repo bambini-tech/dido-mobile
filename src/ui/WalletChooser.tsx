@@ -1,8 +1,7 @@
 /* Choosing a Solana wallet, the same on every screen that connects one (the
  * trade sheet, the portfolio).
  *
- * Any Android phone first (owner, 2026-12-07: "we need to be easy to use and
- * connect with all kinds of phones, not only solana seeker phones"):
+ * Any Android phone, not only the Seeker (decided 2026-12-07):
  *   - Phantom and Solflare by name, through their own app links
  *     (trade/deeplink.ts): the wallet opens, the person approves, the app
  *     comes back by itself.

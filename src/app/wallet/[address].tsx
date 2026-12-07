@@ -1,7 +1,6 @@
 /* A wallet opened from the holder map: "scan wallet" on a bubble's menu or
- * card, as on dido.surf, where the map opens DiDo's wallet pane (owner,
- * 2026-12-07: "when i scan a token and check its cluster view i can not scan
- * wallets like i could on dido.surf"). Everything that wallet holds on every
+ * card, as on dido.surf, where the map opens DiDo's wallet pane
+ * (2026-12-07). Everything that wallet holds on every
  * chain, its value and open PnL, each holding one tap from its scan; the
  * token the map was drawn for first. The bot's wallet scan, the same read as
  * the portfolio's, read only: nothing is saved, and the person's own

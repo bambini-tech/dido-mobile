@@ -1,6 +1,6 @@
 /* The candle chart: drawn by Skia on the UI thread, moved by the finger,
- * navigated the way CoinGecko's and DEX Screener's charts are (owner,
- * 2026-12-07: "navigate the chart and its sizing vertical and horizontal").
+ * navigated the way CoinGecko's and DEX Screener's charts are, in time and in
+ * price (2026-12-07).
  *
  *   one finger      pan through history (with momentum); full screen it
  *                   moves the prices up and down too

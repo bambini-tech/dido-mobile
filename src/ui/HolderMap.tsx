@@ -223,9 +223,8 @@ function stateLine(h: Holders) {
 }
 
 /* The holder pane opens the token screen: the real map, DigitalDon's one
-   implementation, live in the page (owner, 2026-12-07: "the cluster view is
-   one of our highlights so it should be the #1 spot with the chart view below
-   it"). A drag on the map moves the map, as on dido.surf; the page scrolls
+   implementation, live in the page and first on it, with the chart below
+   (decided 2026-12-07: the cluster view is one of DiDo's highlights). A drag on the map moves the map, as on dido.surf; the page scrolls
    from anywhere else, so the map takes at most about half the screen and
    always leaves room under it. Under the map, three facts in plain words and
    the holder-quality note; ⤢ opens the same map on the whole screen. */
