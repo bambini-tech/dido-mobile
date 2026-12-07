@@ -62,7 +62,7 @@ function walletError(e: any): Error {
     return out(`The wallet refused: ${String(e.message || code).slice(0, 120)}`);
   }
   if (e instanceof SolanaMobileWalletAdapterError) {
-    if (code === SolanaMobileWalletAdapterErrorCode.ERROR_WALLET_NOT_FOUND) return out('No Solana wallet app on this phone. Install one that supports Mobile Wallet Adapter.');
+    if (code === SolanaMobileWalletAdapterErrorCode.ERROR_WALLET_NOT_FOUND) return Object.assign(out('No Solana wallet app on this phone. Install one that supports Mobile Wallet Adapter.'), { code: 'no_wallet' });
     if (code === SolanaMobileWalletAdapterErrorCode.ERROR_SESSION_CLOSED || code === SolanaMobileWalletAdapterErrorCode.ERROR_ASSOCIATION_CANCELLED) return out('Cancelled in your wallet (closed)', 4001);
     if (code === SolanaMobileWalletAdapterErrorCode.ERROR_SESSION_TIMEOUT) return out('The wallet did not answer in time');
   }

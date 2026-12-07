@@ -202,7 +202,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             ) : <Text style={st.msg}>Reading the field…</Text>}
           </View>
         ) : view === 'field' ? (
-          <Garden nodes={nodes} width={width} height={height} mode={mode} fit={fit}
+          <Garden nodes={nodes} width={width} height={height} mode={mode} fit={fit} padTop={44}
             onPeek={(n, at) => setPeek(n && at ? { n, at } : null)} onOpen={n => open(n.chain, n.address)} />
         ) : (
           <Cards rows={rows} q={q} />

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.1] - 2026-12-07
+
+### Fixed
+- Android's back button and back gesture go back a screen again. They used to
+  close the app from any screen.
+- The field's top pick no longer covers the line counting the picks.
+- A portfolio whose holdings were all received, not bought, says there is no
+  cost basis instead of reading on.
+
+### Changed
+- Seeker first, any Android phone welcome. On a Seeker the wallet button reads
+  "Connect Seed Vault", the phone's own wallet. On other phones it reads
+  "Connect wallet" and works with Phantom, Solflare or any Solana wallet app;
+  a phone with none gets a one-tap way to install one.
+- The picks are larger on a phone's screen, easier to find and to tap.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

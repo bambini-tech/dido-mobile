@@ -25,7 +25,8 @@ type Placed = GNode & { x: number; y: number; r: number; box?: [number, number, 
 
 const clamp = (v: number, a: number, b: number) => { 'worklet'; return Math.max(a, Math.min(b, v)); };
 const LIT_OVER = 1.6, KMAX = 7, KMAX_FULL = 14, FAINT_MAX = 320, FAINT_MAX_FULL = 900;
-const FAINT_MIN_R = 1.8;         // a let-go token stays a visible dot on a phone's scale
+const FAINT_MIN_R = 1.8;
+const LIT_MIN_S = 0.85;         // a pick keeps a size a thumb can find on a phone         // a let-go token stays a visible dot on a phone's scale
 const NAMES_MAX = 220;           // names drawn in the full-screen field, the deepest pools first
 const litR = (n: GNode) => 1.35 * (6 + 4.5 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6));
 const faintR = (n: GNode) => 2.5 + 2.2 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6);
@@ -72,7 +73,7 @@ function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom
   const top = pad.top, bottom = H - pad.bottom; // the pills sit at the foot
   const out: Placed[] = [];
   for (const n of lit.concat(faint)) {
-    const r = n.lit ? s * Math.max(litR(n), fMax * LIT_OVER) : Math.max(FAINT_MIN_R, s * faintR(n));
+    const r = n.lit ? Math.max(s, LIT_MIN_S) * Math.max(litR(n), fMax * LIT_OVER) : Math.max(FAINT_MIN_R, s * faintR(n));
     const rnd = rng(n.k);
     const x = 16 + r + rnd() * (W - 32 - 2 * r);
     let y: number;
