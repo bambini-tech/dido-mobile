@@ -63,11 +63,29 @@ it, so every session keeps it ready to review:
 Every change is new work. Keep `README.md`'s "What is new" and `NEW_WORK.md`
 true: a monorepo change made for the app is listed there with its date.
 
-## Versions
+## Versions and releases
 
-`version` in `app.json` (SemVer) and `CHANGELOG.md`, newest on top,
-`## [X.Y.Z] - YYYY-MM-DD` with `### Added/Changed/Fixed`. `android.versionCode`
-goes up by one with every APK handed out.
+`version` in `app.json` **and** `package.json` (SemVer, the same; a test
+checks), and `CHANGELOG.md`, newest on top, `## [X.Y.Z] - YYYY-MM-DD` with
+`### Added/Changed/Fixed`. `android.versionCode` goes up by one with every APK
+handed out. Merging a new version to `main` makes CI tag `vX.Y.Z` and publish
+the release with that section as its notes (`.github/workflows/release.yml`,
+`scripts/release-notes.mjs`); never tag by hand. The owner attaches the APK to
+that release.
+
+## Repository security (decided 2026-12-07, same standard as ZUUM)
+
+- `npm test` and `node scripts/scan-secrets.mjs` before every push; CI's
+  `checks` (`.github/workflows/ci.yml`) must be green to merge. CI has a
+  read-only token and no secrets; only the release job writes, only on
+  `main`, only tags and releases.
+- The secret scan runs as the pre-commit hook:
+  `git config core.hooksPath .githooks`. Fix a finding, never the scan.
+- `SECURITY.md` says what the app promises (no key in it, every transaction
+  checked before the wallet, the session left out of backups, the WebView
+  locked to its bundled page). A change that touches one of those keeps the
+  promise or updates the policy in the same pull request.
+- `android.allowBackup` stays `false`; `test/repo.test.mjs` holds it.
 
 ## Brand
 

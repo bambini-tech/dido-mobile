@@ -10,7 +10,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const factory = require('../src/engine/trade.generated.js');
+import { existsSync } from 'node:fs';
+/* The modules come from the DigitalDon monorepo (npm run sync-engine). CI has
+   no checkout of it, so there these tests are skipped, by name; the repo's
+   own rules (test/repo.test.mjs) run everywhere. */
+const GEN = new URL('../src/engine/trade.generated.js', import.meta.url);
+const HAVE = existsSync(GEN);
+const factory = HAVE ? require('../src/engine/trade.generated.js') : null;
+const t = HAVE ? test : (name, ...rest) => test(name, { skip: 'needs npm run sync-engine' }, rest[rest.length - 1]);
 
 const SOL_TOKEN = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const features = {
@@ -59,20 +66,20 @@ function load(cfg, fetchImpl) {
   return { H, T: factory(H, undefined, W, undefined, mem(), mem(), fetchImpl, loc, globalThis.crypto) };
 }
 
-test('the HOST contract holds and the wallet is found', () => {
+t('the HOST contract holds and the wallet is found', () => {
   const { T } = load(features, fetch);
   assert.equal(T.HOST_OK, true);
   assert.deepEqual(T.WALLET.list().solana.map((w) => w.name), ['Mobile Wallet']);
 });
 
-test('a HOST missing a member switches trading off', () => {
+t('a HOST missing a member switches trading off', () => {
   const H = host(features);
   const partial = Object.freeze(Object.fromEntries(Object.entries(H).filter(([k]) => k !== 'records')));
   const T = factory(partial, undefined, win(), undefined, mem(), mem(), fetch, { origin: 'x' }, globalThis.crypto);
   assert.equal(T.HOST_OK, false);
 });
 
-test('connect, then the sheet asks the backend for a quote', async () => {
+t('connect, then the sheet asks the backend for a quote', async () => {
   const calls = [];
   const fakeFetch = async (url, init) => {
     calls.push({ url: String(url), init });
