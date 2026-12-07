@@ -9,6 +9,12 @@
   the pool were out of reach on Android.
 - The pool's liquidity reads at full size: the real liquidity in the tile,
   the whole pool under it.
+- The end of a token's page no longer hides under the Buy and Sell buttons.
+- The chart's price axis is as wide as the token's price needs: a sub-cent
+  price was cut at the screen's edge, and an axis price no longer sits on top
+  of the live price's label.
+- The score says its verdict once.
+- The clock and battery stay readable when the home scrolls under them.
 - A token whose ticker starts with "$" no longer shows it twice.
 - The field's top pick no longer covers the line counting the picks.
 - A portfolio whose holdings were all received, not bought, says there is no
@@ -29,6 +35,9 @@
   wallet map opens on a tap.
 - Plainer words on the field and its cards: "4 picks of 721 tokens read",
   "the plan aims for +76%".
+- Each pick card names its three prices, buy zone, sell at and now, in full,
+  and no longer says its score twice.
+- The portfolio says what it shows in plain words.
 - Seeker first, any Android phone welcome. On a Seeker the wallet button reads
   "Connect Seed Vault", the phone's own wallet. On other phones it reads
   "Connect wallet" and works with Phantom, Solflare or any Solana wallet app;

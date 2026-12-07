@@ -89,7 +89,7 @@ export default function Portfolio() {
 
         {(!has || adding) && (
           <Glass solid radius={22} style={{ padding: 18, gap: 12 }}>
-            {!has && <Text style={st.lead}>{IS_SEEKER ? 'Your Seeker\'s portfolio, as on dido.surf: ' : 'Your portfolio, as on dido.surf: '}{''} every chain at once, its value, the profit and loss against what you paid, and every holding one tap from its scan.</Text>}
+            {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
             {(!b.sol) && (
               <Pressable disabled={!trade || connecting} onPress={connect} style={({ pressed }) => [st.primary, { opacity: !trade ? 0.4 : pressed ? 0.8 : 1 }]}>
                 {connecting ? <ActivityIndicator color={theme.contrastInk} /> : <Text style={st.primaryTxt}>{WALLET_WORDS.connect.toUpperCase()}</Text>}

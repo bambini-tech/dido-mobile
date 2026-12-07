@@ -70,7 +70,18 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
   const startEnd = useSharedValue(0);
   const [hover, setHover] = useState<number>(-1);
 
-  const plotW = Math.max(1, width - RIGHT_PAD);
+  /* The axis is as wide as this token's longest price needs: a sub-cent
+     price ("0.0005378") was cut at the screen's edge with a fixed gutter. */
+  const axisW = (() => {
+    if (!font || !frame || !frame.c.length) return RIGHT_PAD;
+    let hi = -Infinity, lo = Infinity;
+    for (let i = 0; i < frame.c.length; i++) { if (frame.h[i] > hi) hi = frame.h[i]; if (frame.l[i] < lo) lo = frame.l[i]; }
+    const w = Math.max(...[hi, lo, frame.c[frame.c.length - 1]].map(p => {
+      try { return font.getTextWidth(fmtAxis(p)); } catch { return 0; }
+    }));
+    return Math.min(96, Math.max(RIGHT_PAD, Math.ceil(w) + 12));
+  })();
+  const plotW = Math.max(1, width - axisW);
   const priceH = height * (1 - VOL_FRAC) - 14;
 
   useEffect(() => {
@@ -132,13 +143,21 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
       b.addRect({ x: 0, y: Math.min(y1, y2), width: plotW, height: Math.max(1.5, Math.abs(y2 - y1)) });
     }));
 
-  /* Price axis: four ticks, live with the viewport. */
+  const lastY = useDerivedValue(() => {
+    const f = data.value, r = range.value;
+    if (!f || !f.c.length) return -10;
+    return yOf(f.c[f.c.length - 1], r.lo, r.hi);
+  });
+
+  /* Price axis: four ticks, live with the viewport; one that would sit on the
+     last price's label gives way to it. */
   const ticks = [0, 1, 2, 3].map((k) =>
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useDerivedValue(() => {
       const r = range.value;
       const p = r.hi - (r.hi - r.lo) * (0.12 + k * 0.25);
-      return { y: yOf(p, r.lo, r.hi), label: fmtAxis(p) };
+      const y = yOf(p, r.lo, r.hi);
+      return { y, label: Math.abs(y - lastY.value) < 13 ? '' : fmtAxis(p) };
     }));
   const tickLabels = ticks.map(t =>
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -147,11 +166,6 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useDerivedValue(() => t.value.y + 3));
 
-  const lastY = useDerivedValue(() => {
-    const f = data.value, r = range.value;
-    if (!f || !f.c.length) return -10;
-    return yOf(f.c[f.c.length - 1], r.lo, r.hi);
-  });
   const lastP1 = useDerivedValue(() => vec(0, lastY.value));
   const lastP2 = useDerivedValue(() => vec(plotW, lastY.value));
   const lastLabel = useDerivedValue(() => {

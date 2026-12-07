@@ -100,6 +100,8 @@ export default function Home() {
         </Text>
         <Text style={[st.foot, { marginTop: 6 }]}>MARKET DATA BY COINGECKO</Text>
       </ScrollView>
+      {/* the clock and battery stay readable over what scrolls under them */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: theme.bg, opacity: 0.88 }} />
     </View>
   );
 }
@@ -294,12 +296,24 @@ function Cards({ rows, q }: { rows: BoardRow[]; q: Map<string, Quote> }) {
               <View style={st.sigRow}>
                 <View style={[st.sigDot, { opacity: sig.k === 'go' ? 1 : sig.k === 'wait' ? 0.55 : 0.3 }]} />
                 <Text style={st.sigWord}>{sig.word}</Text>
-                {!!sig.why && <Text style={st.sigWhy} numberOfLines={1}>{sig.why}</Text>}
+                {/* the score is the big figure already: not twice */}
+                {!!sig.why && <Text style={st.sigWhy} numberOfLines={1}>{String(sig.why).replace(/\s*·\s*score \d+\s*$/, '')}</Text>}
               </View>
+              {/* three figures with their names, none cut off: one line cut
+                  the live price, the one a first look wants */}
               {r.entry && r.target && (
-                <Text style={st.range} numberOfLines={1}>
-                  zone {DD.fmtPrice(r.entry[0])}–{DD.fmtPrice(r.entry[1])} · sell {DD.fmtPrice(r.target[0])}{qq ? ` · now ${DD.fmtPrice(qq.px)}` : ''}
-                </Text>
+                <View style={st.figs}>
+                  {([
+                    ['buy zone', `${DD.fmtPrice(r.entry[0])}–${DD.fmtPrice(r.entry[1])}`, 1.7],
+                    ['sell at', DD.fmtPrice(r.target[0]), 1],
+                    ['now', qq ? DD.fmtPrice(qq.px) : '…', 1],
+                  ] as [string, string, number][]).map(([k, v, f]) => (
+                    <View key={k} style={{ flex: f, minWidth: 0 }}>
+                      <Text style={st.figV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v}</Text>
+                      <Text style={st.figK}>{k}</Text>
+                    </View>
+                  ))}
+                </View>
               )}
             </Glass>
           </Pressable>
@@ -404,7 +418,9 @@ const st = StyleSheet.create({
   sigDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: theme.ink },
   sigWord: { color: theme.ink, fontSize: 13, fontWeight: '600' },
   sigWhy: { color: theme.mute, fontSize: 12, flexShrink: 1 },
-  range: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, marginTop: 6 },
+  figs: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  figV: { color: theme.ink, fontFamily: theme.mono, fontSize: 12 },
+  figK: { color: theme.faint, fontFamily: theme.mono, fontSize: 9.5, letterSpacing: 0.6, marginTop: 1, textTransform: 'uppercase' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, justifyContent: 'center' },
   watch: { minHeight: 52, borderRadius: 26, backgroundColor: theme.pane, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 16, gap: 9, maxWidth: '100%' },
   watchWord: { color: theme.mute, fontSize: 11.5, flexShrink: 1 },
