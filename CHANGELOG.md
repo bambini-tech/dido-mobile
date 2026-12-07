@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.1] - 2026-12-07
+
+### Fixed
+- Token charts: a chart with fewer than four price zones (most tokens)
+  failed to draw and showed "The chart did not load". Every chart draws again.
+- The wallet cluster map's foot: the groups are small pills (A · 11.3%) that
+  wrap, every group in view and one tap away, instead of cards scrolling past
+  a pinned name card. The token's name and logo sit in the map's top line.
+- A stray empty circle in the map's top-left corner is gone.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

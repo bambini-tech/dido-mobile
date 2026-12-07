@@ -110,7 +110,20 @@ async function sync() {
     + '#stage .holder-map-wrap,#stage .holder-map-wrap.is-fullscreen{position:absolute;inset:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}'
     + '#stage .holder-map-wrap::after{box-shadow:none;background:none}#stage .hm-loader{background:transparent}'
     + '#stage .holder-map-wrap .holder-map-canvas{height:100%}'
-    + '#stage .holder-map-title,#stage .holder-legend,#stage .holder-map-foot,#stage .holder-export-row,#stage #holderSignalsSlot{display:none}\n</style></head><body><div id="stage"></div>\n'
+    + '#stage .holder-map-title,#stage .holder-legend,#stage .holder-map-foot,#stage .holder-export-row,#stage #holderSignalsSlot{display:none}'
+    // the phone's foot (owner, 2026-12-07): the token's name and logo live in the app's own top line, so
+    // the block's nameplate gives way, and the groups become small pills that wrap, every one in view and
+    // one tap away, never a row that scrolls past a pinned card. The app's fullscreen is its own, so the
+    // block's fullscreen chip goes too. Text in a pill never wraps.
+    + '#stage [hidden],#stage #holderFullscreen,#stage .hm-token{display:none!important}'
+    + '#stage .hm-rail{padding:8px 12px 0}'
+    + '#stage .hm-index{flex-wrap:wrap;overflow:visible;gap:6px}'
+    + '#stage .hm-idx{min-width:0;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;white-space:nowrap}'
+    + '#stage .hm-idx svg,#stage .hm-idx .n span{display:none}'
+    + '#stage .hm-idx .n{flex-wrap:nowrap;font-family:var(--mono);font-size:11.5px;font-weight:600;gap:6px}'
+    + '#stage .hm-idx .p{font-size:11px;color:var(--mute)}#stage .hm-idx .p::before{content:"\\00b7  "}'
+    + '#stage .hm-idx__own{white-space:nowrap;font-size:8px;padding:2px 5px}'
+    + '#stage .hm-idx:hover{transform:none}\n</style></head><body><div id="stage"></div>\n'
     + '<script>\n' + scriptSafe(E.extractEngineSource()) + '\n</script>\n<script>\n(function () {\n\'use strict\';\n'
     + "const esc = (s) => String(s == null ? '' : s).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n"
     + scriptSafe(hm.js)
