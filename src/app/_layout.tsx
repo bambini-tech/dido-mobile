@@ -34,6 +34,7 @@ export default function Layout() {
         >
           <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
           <Stack.Screen name="field" options={{ animation: 'fade' }} />
+          <Stack.Screen name="portfolio" options={{ animation: 'slide_from_bottom' }} />
         </Stack>
         {toast && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 18, right: 18, bottom: 120, alignItems: 'center' }}>

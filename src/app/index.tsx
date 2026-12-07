@@ -16,6 +16,7 @@ import { DD, META } from '../engine';
 import { boardSignal, keyOf, quotes, readBoard, readCalled, signal, type Board, type BoardRow, type Called, type Quote } from '../data/board';
 import { useWatch } from '../state/watch';
 import { useRecent } from '../state/recent';
+import { loadBook, readBook, bookState, useBook } from '../state/book';
 import { TokenLogo } from '../ui/bits';
 import { Garden } from '../ui/Garden';
 import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } from '../ui/field';
@@ -85,6 +86,7 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.ink} colors={[theme.contrastInk]} progressBackgroundColor={theme.contrastBg} />}
       >
         <Band />
+        <Safe name="The portfolio"><Wallet /></Safe>
         <Safe name="Trending"><Trending board={board} called={called} q={q} /></Safe>
         <Safe name="The field">
           <Stage board={board} err={boardErr} rows={boardRows} q={q} width={width - 24} height={Math.round(Math.min(height * 0.58, 560))} retry={load} />
@@ -113,6 +115,33 @@ function Band() {
         <View style={st.go}><Text style={st.goTxt}>GO</Text></View>
       </Pressable>
     </View>
+  );
+}
+
+/* ── the portfolio strip: DiDo's wallet card on the home, one line; the
+   whole portfolio one tap away (app/portfolio.tsx) ── */
+function Wallet() {
+  const b = useBook();
+  useFocusEffect(useCallback(() => {
+    loadBook().then(() => { const x = bookState(); if ((x.evm || x.sol) && (!x.scan || Date.now() - x.scan.at > 300000)) readBook(false); });
+  }, []));
+  const s = b.scan, has = !!(b.evm || b.sol);
+  const pl = s && s.pnl ? s.pnl.pct : null;
+  const v = s ? (s.total >= 1e6 ? DD.fmtLarge(s.total) : `$${Math.round(s.total).toLocaleString()}`) : '';
+  return (
+    <Pressable onPress={() => { tap(); router.push('/portfolio'); }} style={({ pressed }) => [st.wal, { opacity: pressed ? 0.8 : 1 }]}>
+      <View style={st.walIcon}><View style={st.walFlap} /></View>
+      <Text style={st.walLabel}>PORTFOLIO</Text>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+        {!has ? <Text style={st.walHint} numberOfLines={1}>connect your wallet</Text>
+          : s ? <>
+              <Text style={st.walVal} numberOfLines={1}>{v}</Text>
+              {pl != null && isFinite(pl) && <Text numberOfLines={1} style={[st.walPl, { color: pl > 0 ? theme.up : pl < 0 ? theme.dn : theme.mute }]}>{pctTxt(pl)}</Text>}
+            </>
+          : <Text style={st.walHint} numberOfLines={1}>{b.busy ? 'reading…' : 'tap to read'}</Text>}
+      </View>
+      <Text style={st.walGo}>›</Text>
+    </Pressable>
   );
 }
 
@@ -301,6 +330,14 @@ function Recent({ rows }: { rows: { chain: string; address: string; symbol: stri
 }
 
 const st = StyleSheet.create({
+  wal: { marginHorizontal: 12, marginTop: 10, height: 46, borderRadius: 23, backgroundColor: theme.pane, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 },
+  walIcon: { width: 18, height: 13, borderRadius: 3, borderWidth: 1.4, borderColor: theme.ink, alignItems: 'flex-end', justifyContent: 'center' },
+  walFlap: { width: 6, height: 5, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, borderWidth: 1.2, borderRightWidth: 0, borderColor: theme.ink, marginRight: -1.4 },
+  walLabel: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, letterSpacing: 1.6, fontWeight: '600' },
+  walVal: { color: theme.ink, fontFamily: theme.mono, fontSize: 14, fontWeight: '700' },
+  walPl: { fontFamily: theme.mono, fontSize: 11.5 },
+  walHint: { color: theme.ink, fontSize: 13, opacity: 0.8 },
+  walGo: { color: theme.mute, fontSize: 20, marginTop: -2 },
   band: { marginHorizontal: 12, height: 56, borderRadius: 28, backgroundColor: theme.band, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 7, gap: 12 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   word: { color: theme.ink, fontSize: 21, fontWeight: '700', letterSpacing: -0.5 },

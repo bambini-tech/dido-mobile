@@ -41,7 +41,7 @@ export function buildNodes(board: Board | null, rows: BoardRow[], q: Map<string,
   if (!board) return [];
   const lit = rows.map(r => {
     const k = keyOf(r.chain, r.address), qq = q.get(k), sig = boardSignal(r, qq ? qq.px : null);
-    return { k, chain: r.chain, address: r.address, symbol: r.symbol || '?', lit: true, liq: r.liq, up: r.upside_pct ?? null, left: roomLeft(r, qq), state: sig.k, word: sig.word, img: r.img || null };
+    return { k, chain: r.chain, address: r.address, symbol: r.symbol || '?', lit: true, liq: r.liq, up: r.upside_pct ?? null, left: roomLeft(r, qq), state: sig.k, word: sig.word, img: r.img || null, top10: r.top10_pct ?? null, support: !!r.support };
   });
   const seen = new Set(lit.map(n => n.k));
   const faint = board.let_go.filter(g => !seen.has(keyOf(g.chain, g.address)))

@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- The portfolio, as on dido.surf: a PORTFOLIO strip under the home's band
+  shows your wallet's value and open PnL, and opens the whole portfolio.
+  Connect the Seeker's wallet, or follow any EVM or Solana address read
+  only (one of each, read together). Every chain at once: the total, the
+  open profit and loss against what was paid, where the value sits, a
+  filter per chain, every holding with its amount, price, value and its
+  own PnL, one tap from its scan. Tokens sent to the wallet unasked are
+  hidden until you trust them; dust, NFTs and chains not read are counted.
+  The last read is kept on the phone and shows at once on the next start.
+- The picks are drawn as DiDo draws them: glass spheres lit from the top
+  left, a contact shadow, the grain of their holders inside (lumpier the more
+  the top ten hold), and round each one a ring of light, the share of the
+  planned move still ahead, drawing itself in to a glowing head. Solid in the
+  buy zone, dotted while waiting for a dip, dashed at support.
+- Under each pick a capsule with its name and the plan's upside, kept at
+  reading size at any zoom; its state ("in the buy zone") fades in as you
+  come close.
+
+### Changed
+- The field moves: every bubble drifts slowly and the picks breathe, and a
+  fresh field rises into place. Close up the drift holds nearly still.
+- Screens out of sight stop drawing (the water, the field), so the screen in
+  front gets every frame.
+- Two picks never overlap: their rings and capsules keep apart.
+
+## [0.5.1] - 2026-12-07
+
+### Fixed
+- Token charts: a chart with fewer than four price zones (most tokens)
+  failed to draw and showed "The chart did not load". Every chart draws again.
+- The wallet cluster map's foot: the groups are small pills (A · 11.3%) that
+  wrap, every group in view and one tap away, instead of cards scrolling past
+  a pinned name card. The token's name and logo sit in the map's top line.
+- A stray empty circle in the map's top-left corner is gone.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

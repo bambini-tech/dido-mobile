@@ -253,7 +253,7 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
       <GestureDetector gesture={gesture}>
         <Canvas style={{ height, width }}>
           {zonePaths.map((p, i) => (
-            <Path key={`z${i}`} path={p} color={inkA(theme, zones[i].strong ? 0.12 : 0.06)} />
+            <Path key={`z${i}`} path={p} color={inkA(theme, zones[i] && zones[i].strong ? 0.12 : 0.06)} />
           ))}
           {ticks.map((_, k) => (
             <Group key={`t${k}`}>

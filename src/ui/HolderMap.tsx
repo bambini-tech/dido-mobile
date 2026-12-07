@@ -15,6 +15,7 @@ import { BOT_API } from '../data/config';
 import { Glass, Pill } from './glass';
 import { Water } from './Water';
 import { theme } from './theme';
+import { TokenLogo } from './bits';
 
 const PAGE = require('../engine/holdermap.generated.js') as string;
 const BASE_MS = 60000, FULL_MS = 120000;   // DiDo's HOLDER_BASE_TIMEOUT_MS / HOLDER_FULL_TIMEOUT_MS
@@ -90,6 +91,23 @@ const DRIVER = `(function () {
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   window.onerror = function (msg, src, line) { post({ t: 'error', msg: String(msg) + (line ? ' @' + line : '') }); };
   function note(text) { stage.innerHTML = '<p class="mono" style="padding:24px;text-align:center;line-height:1.6">' + String(text).replace(/[&<>]/g, '') + '</p>'; }
+  /* the group pills read "A · 11.3%": the block writes "cluster A", the pill keeps the letter */
+  var watched = null;
+  function shorten(root) {
+    var ns = root.querySelectorAll('.hm-idx .n');
+    for (var i = 0; i < ns.length; i++) {
+      var t = ns[i].firstChild;
+      if (t && t.nodeType === 3 && /^cluster /.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/^cluster /, '');
+    }
+  }
+  function pills() {
+    var idx = stage.querySelector('#holderIndex');
+    if (!idx) return;
+    shorten(idx);
+    if (watched === idx || !window.MutationObserver) return;
+    watched = idx;
+    new MutationObserver(function () { shorten(idx); }).observe(idx, { childList: true, subtree: true });
+  }
   function mount(data, info) {
     var api = window.HM.api(), snap = mounted && api && api.snapshot ? api.snapshot() : null;
     var canvas = stage.querySelector('#holderMapCanvas');
@@ -100,6 +118,7 @@ const DRIVER = `(function () {
     mounted = true;
     var btn = stage.querySelector('#holderFullscreen'); if (btn) btn.hidden = true;
     var a = window.HM.api(); if (a && a.setFullscreen) a.setFullscreen(true);
+    pills();
     post({ t: 'mounted', full: !data.pending });
   }
   window.DIDO_MAP = { feed: function (st) {
@@ -200,7 +219,10 @@ export function HolderPane({ info, holders, height }: { info: any; holders: Hold
           </View>
           <View style={[s.bar, { top: insets.top + 8 }]}>
             <Pill small label="Close" onPress={() => setOpen(false)} />
-            <Text style={s.barTitle} numberOfLines={1}>${info.symbol} · holders</Text>
+            <View style={s.barTok}>
+              <TokenLogo uri={info.image_url || null} symbol={String(info.symbol || '?')} size={26} theme={theme} />
+              <Text style={s.barTitle} numberOfLines={1}>${info.symbol} · holders</Text>
+            </View>
             {!!line && <Text style={s.state} numberOfLines={1}>{line}</Text>}
           </View>
         </View>
@@ -217,5 +239,6 @@ const s = StyleSheet.create({
   foot: { position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' },
   footTxt: { color: theme.faint, fontFamily: theme.mono, fontSize: 9, letterSpacing: 1.4 },
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  barTok: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   barTitle: { color: theme.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
 });

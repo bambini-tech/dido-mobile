@@ -8,18 +8,20 @@
  * bubble's card and a second tap opens the token. Mirrors DiDo 0.102.0. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Circle, Group, Path, Skia, Text as SkText, matchFont } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Group, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, usePathValue, vec } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { cancelAnimation, useDerivedValue, useSharedValue, withDecay, withTiming } from 'react-native-reanimated';
+import { Easing, cancelAnimation, useDerivedValue, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { theme } from './theme';
+import { useLiveClock } from './clock';
 
 export type GNode = {
   k: string; chain: string; address: string; symbol: string; lit: boolean;
   liq?: number; up?: number | null; left?: number | null; state?: string; word?: string; img?: string | null;
+  top10?: number | null; support?: boolean;
 };
-type Placed = GNode & { x: number; y: number; r: number };
+type Placed = GNode & { x: number; y: number; r: number; box?: [number, number, number] };
 
 const clamp = (v: number, a: number, b: number) => { 'worklet'; return Math.max(a, Math.min(b, v)); };
 const LIT_OVER = 1.6, KMAX = 7, KMAX_FULL = 14, FAINT_MAX = 320, FAINT_MAX_FULL = 900;
@@ -32,11 +34,27 @@ function rng(str: string) {
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-let fontCache: ReturnType<typeof matchFont> | null | undefined;
-const labelFont = () => {
-  if (fontCache === undefined) { try { fontCache = matchFont({ fontFamily: 'monospace', fontSize: 10.5 }); } catch { fontCache = null; } }
-  return fontCache;
+/* the pick's capsule (DiDo's `capsule`): the symbol in 600, the plan's upside beside it */
+type Fonts = { cap: ReturnType<typeof matchFont>; up: ReturnType<typeof matchFont>; word: ReturnType<typeof matchFont> } | null;
+let capCache: Fonts | undefined;
+const capFonts = (): Fonts => {
+  if (capCache === undefined) {
+    try {
+      capCache = {
+        cap: matchFont({ fontFamily: 'monospace', fontSize: 10.5, fontWeight: '600' }),
+        up: matchFont({ fontFamily: 'monospace', fontSize: 10, fontWeight: '500' }),
+        word: matchFont({ fontFamily: 'monospace', fontSize: 9.5 }),
+      };
+    } catch { capCache = null; }
+  }
+  return capCache;
 };
+const capText = (n: GNode) => ({ t1: `$${n.symbol}`, t2: n.up != null ? `+${Math.round(n.up)}%` : '' });
+function capSize(n: GNode, f: Fonts) {
+  const { t1, t2 } = capText(n);
+  const w1 = f ? f.cap.measureText(t1).width : t1.length * 6.6, w2 = t2 ? (f ? f.up.measureText(t2).width : t2.length * 6.2) : 0;
+  return { w: w1 + (t2 ? w2 + 6 : 0) + 22, h: 20.5, w1 };
+}
 let nameCache: ReturnType<typeof matchFont> | null | undefined;
 const nameFont = () => {   // 3 px in the field: about 11 px on screen at 3.7x, where the names have faded in
   if (nameCache === undefined) { try { nameCache = matchFont({ fontFamily: 'monospace', fontSize: 3 }); } catch { nameCache = null; } }
@@ -46,7 +64,7 @@ const nameFont = () => {   // 3 px in the field: about 11 px on screen at 3.7x, 
 /* Where each bubble sits: x seeded by its key (a token keeps its place
    between reads), y by targetY, then a few passes pushing overlaps apart
    on a grid (O(n) a pass). */
-function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom: number; faint: number }): Placed[] {
+function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom: number; faint: number }, fonts: Fonts): Placed[] {
   const s = clamp(Math.min(W, H) / 640, 0.62, 1.2);
   const faint = nodes.filter(n => !n.lit).sort((a, b) => (b.liq || 0) - (a.liq || 0)).slice(0, pad.faint);
   const lit = nodes.filter(n => n.lit);
@@ -62,10 +80,15 @@ function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom
       const lo = top + r + 14 * s, hi = Math.max(lo, bottom - r - 34 * s);
       y = lo + (1 - clamp(((n.up || 0) - 15) / 120, 0, 1)) * (hi - lo) * 0.8;
     } else y = top + (0.08 + rnd() * 0.86) * (bottom - top);
-    out.push(Object.assign({}, n, { x, y, r }));
+    /* a pick's whole footprint (DiDo's litBox): half its width (the ring or the
+       capsule), how far it reaches up (the ring) and down (the capsule) */
+    const box: [number, number, number] | undefined = n.lit
+      ? [Math.max(r + 9 * s, capSize(n, fonts).w / 2 + 4), r + 14 * s, r + 24 * s + 18] : undefined;
+    out.push(Object.assign({}, n, { x, y, r, box }));
   }
+  const picks = out.filter(p => p.lit);
   const cell = 40;
-  for (let pass = 0; pass < 24; pass++) {
+  for (let pass = 0; pass < 40; pass++) {
     const grid = new Map<string, Placed[]>();
     for (const p of out) { const key = `${Math.floor(p.x / cell)}:${Math.floor(p.y / cell)}`; const a = grid.get(key); if (a) a.push(p); else grid.set(key, [p]); }
     for (const p of out) {
@@ -84,7 +107,21 @@ function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom
         }
       }
     }
-    for (const p of out) { p.x = clamp(p.x, p.r + 4, W - p.r - 4); p.y = clamp(p.y, top + p.r, bottom - p.r); }
+    /* two picks keep their whole shapes apart, rings and capsules as boxes,
+       pushed along the axis that needs less (DiDo 0.80.0): a name never sits
+       on the next pick */
+    for (let i = 0; i < picks.length; i++) for (let j = i + 1; j < picks.length; j++) {
+      const a = picks[i], b = picks[j], A = a.box!, B = b.box!;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const ox = A[0] + B[0] + 6 - Math.abs(dx), oy = dy >= 0 ? A[2] + B[1] + 4 - dy : B[2] + A[1] + 4 + dy;
+      if (ox <= 0 || oy <= 0) continue;
+      if (ox < oy) { const g = (dx >= 0 ? 1 : -1) * ox * 0.5; a.x -= g; b.x += g; }
+      else { const g = (dy >= 0 ? 1 : -1) * oy * 0.5; a.y -= g; b.y += g; }
+    }
+    for (const p of out) {
+      if (p.box) { p.x = clamp(p.x, p.box[0] + 4, W - p.box[0] - 4); p.y = clamp(p.y, top + p.box[1], Math.max(top + p.box[1], bottom - p.box[2])); }
+      else { p.x = clamp(p.x, p.r + 4, W - p.r - 4); p.y = clamp(p.y, top + p.r, bottom - p.r); }
+    }
   }
   return out;
 }
@@ -96,24 +133,22 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   full?: boolean; padTop?: number; padBottom?: number;
 }) {
   const kmax = full ? KMAX_FULL : KMAX;
+  const fonts = capFonts();
+  const sc = clamp(Math.min(width, height) / 640, 0.62, 1.2);
+  const clock = useLiveClock();
   const shown = useMemo(() => (mode === 'board' ? nodes.filter(n => n.lit) : nodes), [nodes, mode]);
   /* the layout moves only when the set of bubbles does, never when a price
      refresh changes a card's words: a refresh redraws in place */
   const shape = useMemo(() => shown.map(n => `${n.k}:${n.lit ? 1 : 0}:${n.liq || 0}:${n.up ?? ''}`).join('|'), [shown]);
-  const geo = useMemo(() => (width > 0 && height > 0 ? layout(shown, width, height, { top: padTop, bottom: padBottom, faint: full ? FAINT_MAX_FULL : FAINT_MAX }) : []),
+  const geo = useMemo(() => (width > 0 && height > 0 ? layout(shown, width, height, { top: padTop, bottom: padBottom, faint: full ? FAINT_MAX_FULL : FAINT_MAX }, fonts) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shape, width, height, padTop, padBottom, full]);
   const placed = useMemo(() => {
     const by = new Map(shown.map(n => [n.k, n]));
     return geo.map(p => Object.assign({}, p, by.get(p.k) || {}));
   }, [geo, shown]);
-  const font = labelFont();
-  const faintPath = useMemo(() => {
-    const b = Skia.PathBuilder.Make();
-    for (const p of geo) if (!p.lit) b.addCircle(p.x, p.y, p.r);
-    return b.build();
-  }, [geo]);
   const lit = placed.filter(p => p.lit);
+  const faint = useMemo(() => geo.filter(p => !p.lit), [geo]);
   /* the names of the let-go field, drawn small in the field's own space: they
      come into reading size as you fly in (full screen only) */
   const nf = full ? nameFont() : null;
@@ -143,6 +178,28 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     { translateX: width / 2 }, { translateY: height / 2 }, { scale: k.value }, { translateX: -cx.value }, { translateY: -cy.value },
   ]);
   const opacity = useDerivedValue(() => rise.value);
+
+  /* the let-go field drifts, slow and small (DiDo's drift), drawn as one path
+     rebuilt on the UI thread each frame, and holds nearly still while you look
+     closely; a thin light-catch on the bigger ones reads as glass too */
+  const fpos = useSharedValue<{ x: number[]; y: number[]; r: number[]; hi: number[] }>({ x: [], y: [], r: [], hi: [] });
+  useEffect(() => {
+    fpos.value = { x: faint.map(p => p.x), y: faint.map(p => p.y), r: faint.map(p => p.r), hi: faint.map((p, i) => (p.r > 3.2 ? i : -1)).filter(i => i >= 0) };
+  }, [faint]);
+  const faintPath = usePathValue((b) => {
+    'worklet';
+    const F = fpos.value, t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
+    for (let i = 0; i < F.x.length; i++) b.addCircle(F.x[i] + Math.sin(t * 0.23 + i * 1.7) * 2.6 * c, F.y[i] + Math.cos(t * 0.19 + i * 2.3) * 2.1 * c, F.r[i]);
+  });
+  const catchPath = usePathValue((b) => {
+    'worklet';
+    const F = fpos.value, t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
+    for (let j = 0; j < F.hi.length; j++) {
+      const i = F.hi[j], r = F.r[i] - 0.5;
+      const x = F.x[i] + Math.sin(t * 0.23 + i * 1.7) * 2.6 * c, y = F.y[i] + Math.cos(t * 0.19 + i * 2.3) * 2.1 * c;
+      b.addArc({ x: x - r, y: y - r, width: 2 * r, height: 2 * r }, 194.4, 97.2);
+    }
+  });
   const namesOpacity = useDerivedValue(() => clamp((k.value - 2.4) / 1.6, 0, 1) * 0.6);
 
   const [sel, setSel] = useState<string | null>(null);
@@ -219,37 +276,147 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     <GestureDetector gesture={gesture}>
       <View style={{ width, height }} collapsable={false}>
         <Canvas style={StyleSheet.absoluteFill}>
-          <Group transform={transform} opacity={opacity}>
-            <Path path={faintPath} color={theme.ink} opacity={full ? 0.16 : 0.13} />
-            {nf && names.length > 0 && (
-              <Group opacity={namesOpacity}>
-                {names.map(m => <SkText key={m.k} x={m.x} y={m.y} text={m.t} font={nf} color={theme.ink} />)}
-              </Group>
-            )}
-            {lit.map(p => {
-              const go = p.state === 'go';
-              const on = sel === p.k;
-              const ring = p.left != null ? Skia.PathBuilder.Make().addArc({ x: p.x - p.r - 5, y: p.y - p.r - 5, width: 2 * p.r + 10, height: 2 * p.r + 10 }, -90, 360 * clamp(p.left, 0, 1)).build() : null;
-              const label = `$${p.symbol}${p.up != null ? ` +${Math.round(p.up)}%` : ''}`;
-              const tw = font ? font.measureText(label).width : 0;
-              return (
-                <Group key={p.k}>
-                  <Circle cx={p.x} cy={p.y} r={p.r} color={theme.paneSolid} />
-                  <Circle cx={p.x} cy={p.y} r={p.r} color={theme.ink} style="stroke" strokeWidth={on ? 2 : 1} opacity={on ? 1 : 0.55} />
-                  {go && <Circle cx={p.x} cy={p.y} r={p.r + 5} color={theme.ink} style="stroke" strokeWidth={1} opacity={0.3} />}
-                  {ring && <Path path={ring} color={theme.ink} style="stroke" strokeWidth={2} strokeCap="round" opacity={0.85} />}
-                  {font && <SkText x={p.x - tw / 2} y={p.y + p.r + 18} text={label} font={font} color={theme.ink} opacity={0.8} />}
+          <Group transform={transform}>
+            <Group opacity={opacity}>
+              <Path path={faintPath} color={theme.ink} opacity={full ? 0.09 : 0.075} />
+              <Path path={faintPath} color={theme.ink} style="stroke" strokeWidth={0.75} opacity={0.22} />
+              <Path path={catchPath} color="#ffffff" style="stroke" strokeWidth={0.9} opacity={0.26} />
+              {nf && names.length > 0 && (
+                <Group opacity={namesOpacity}>
+                  {names.map(m => <SkText key={m.k} x={m.x} y={m.y} text={m.t} font={nf} color={theme.ink} />)}
                 </Group>
-              );
-            })}
-            {(() => {
-              // the selected let-go token: ringed, so the card points at something
-              const p = sel ? placed.find(x => x.k === sel && !x.lit) : null;
-              return p ? <Circle cx={p.x} cy={p.y} r={p.r + 3} color={theme.ink} style="stroke" strokeWidth={0.8} opacity={0.9} /> : null;
-            })()}
+              )}
+              {(() => {
+                // the selected let-go token: ringed, so the card points at something
+                const p = sel ? faint.find(x => x.k === sel) : null;
+                return p ? <Circle cx={p.x} cy={p.y} r={p.r + 3} color={theme.ink} style="stroke" strokeWidth={0.8} opacity={0.9} /> : null;
+              })()}
+            </Group>
+            {lit.slice().sort((a, b) => (a.k === sel ? 1 : 0) - (b.k === sel ? 1 : 0)).map((p) => (
+              <Pick key={p.k} p={p} i={lit.indexOf(p)} s={sc} clock={clock} k={k} rise={rise} hot={sel === p.k} fonts={fonts} />
+            ))}
           </Group>
         </Canvas>
       </View>
     </GestureDetector>
+  );
+}
+
+/* ── a pick, drawn as glass (DiDo 0.80.0) ──
+   Ink, white light and black shadow by opacity only: the brand's monochrome,
+   no hue. Light falls from the top left: a contact shadow under the sphere, a
+   halo, a body lit toward that side, the grain of its holders inside (lumpier
+   the more the top ten hold), a fresnel rim, a specular highlight. Round it the
+   ring of light: the room left to the sell level, solid in the buy zone,
+   dotted waiting for a dip, dashed at support, drawing itself in to a glowing
+   head. Under it the capsule with its name and the plan's upside, kept at
+   reading size at any zoom. It drifts with the field and breathes. */
+const I_ = (a: number) => `rgba(237,237,236,${a})`, W_ = (a: number) => `rgba(255,255,255,${a})`, K_ = (a: number) => `rgba(0,0,0,${a})`;
+function grainPath(n: Placed) {
+  const r = rng(n.k), c = clamp((n.top10 == null ? 25 : n.top10) / 100, 0.08, 0.9), TAU = Math.PI * 2;
+  const lumps = c > 0.5 ? 1 : c > 0.3 ? 2 : 3;
+  const cs = Array.from({ length: lumps }, () => { const a = r() * TAU, d = 0.25 + r() * 0.3; return [Math.cos(a) * d, Math.sin(a) * d, 0.1 + c * 0.2]; });
+  const b = Skia.PathBuilder.Make();
+  for (let i = 0; i < 26; i++) {
+    let px: number, py: number, pz: number;
+    if (r() < c * 1.05) { const L = cs[Math.floor(r() * lumps)]; px = L[0] + (r() - 0.5) * L[2] * 2; py = L[1] + (r() - 0.5) * L[2] * 2; pz = 0.6 + r() * 1.6; }
+    else { const a = r() * TAU, d = Math.sqrt(r()) * 0.82; px = Math.cos(a) * d; py = Math.sin(a) * d; pz = 0.4 + r() * 0.7; }
+    const d2 = px * px + py * py;
+    if (d2 > 0.9) continue;
+    const depth = 1 - Math.sqrt(d2) * 0.5;
+    b.addCircle(n.x + px * n.r * 0.92, n.y + py * n.r * 0.92, Math.max(0.6, pz * n.r / 34) * (0.6 + 0.5 * depth));
+  }
+  return b.build();
+}
+
+function Pick({ p, i, s, clock, k, rise, hot, fonts }: {
+  p: Placed; i: number; s: number; clock: SharedValue<number>; k: SharedValue<number>; rise: SharedValue<number>; hot: boolean; fonts: Fonts;
+}) {
+  const X = p.x, Y = p.y, r = p.r, ra = r + 8 * s;
+  const grain = useMemo(() => grainPath(p), [p.k, X, Y, r, p.top10]);
+  const rim = useMemo(() => { const q = r - 1.6; return Skia.PathBuilder.Make().addArc({ x: X - q, y: Y - q, width: 2 * q, height: 2 * q }, 27, 126).build(); }, [X, Y, r]);
+  /* the drift and the breath, on the UI thread; a fresh field rises from under its place */
+  const drift = useDerivedValue(() => {
+    const t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
+    return [{ translateX: Math.sin(t * 0.21 + i * 1.7) * 3.2 * c }, { translateY: Math.cos(t * 0.17 + i * 2.3) * 2.6 * c + (1 - rise.value) * 34 }];
+  });
+  const breath = useDerivedValue(() => [{ scale: 1 + 0.025 * Math.sin(clock.value / 1000 * 0.9 + i * 1.3) }]);
+  const shown = useDerivedValue(() => Math.min(1, rise.value * 1.6));
+  /* the ring of light eases to the room left: it draws itself in when the
+     field arrives and slides when a new price moves it */
+  const want = clamp(p.left == null ? 0 : p.left, 0, 1);
+  const lf = useSharedValue(0);
+  useEffect(() => { lf.value = withTiming(want, { duration: 1400, easing: Easing.out(Easing.cubic) }); }, [want]);
+  const arc = usePathValue((b) => {
+    'worklet';
+    const f = lf.value;
+    if (f > 0.004) b.addArc({ x: X - ra, y: Y - ra, width: 2 * ra, height: 2 * ra }, -90, 360 * f);
+  });
+  const head = useDerivedValue(() => { const a1 = -Math.PI / 2 + lf.value * Math.PI * 2; return vec(X + Math.cos(a1) * ra, Y + Math.sin(a1) * ra); });
+  const headOn = useDerivedValue(() => (lf.value > 0.004 ? 1 : 0));
+  /* the capsule stays at reading size whatever the zoom */
+  const capAt = useDerivedValue(() => [{ translateX: X }, { translateY: Y + r + (24 * s) / k.value }, { scale: 1 / k.value }]);
+  const wordOn = useDerivedValue(() => clamp((k.value - 1.5) / 0.6, 0, 1) * 0.55);
+
+  const lit = hot ? 1 : 0.92, under = p.state === 'under';
+  const dash = p.support ? [6, 4] : p.state !== 'go' ? [1.5, 3] : null;
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  const { t1, t2 } = capText(p), cs = capSize(p, fonts);
+  return (
+    <Group transform={drift} opacity={shown}>
+      <Group origin={vec(X, Y)} transform={breath}>
+        {/* the contact shadow and the halo */}
+        <Group transform={[{ translateX: X }, { translateY: Y + r * 0.92 }, { scaleY: 0.3 }]}>
+          <Circle cx={0} cy={0} r={r * 1.05}><RadialGradient c={vec(0, 0)} r={r * 1.05} colors={[K_(0.55), K_(0)]} /></Circle>
+        </Group>
+        <Circle cx={X} cy={Y} r={r * 2.2}><RadialGradient c={vec(X, Y)} r={r * 2.2} colors={[I_(hot ? 0.11 : 0.075), I_(hot ? 0.11 : 0.075), I_(0)]} positions={[0, 0.36, 1]} /></Circle>
+        {/* the body: a dark floor, then the light falling from the top left */}
+        <Circle cx={X} cy={Y} r={r} color={K_(0.42)} />
+        <Circle cx={X} cy={Y} r={r}>
+          <TwoPointConicalGradient start={vec(X - r * 0.32, Y - r * 0.42)} startR={r * 0.04} end={vec(X, Y)} endR={r * 1.02}
+            colors={[I_(0.22), I_(0.075), I_(0.03), I_(0.13)]} positions={[0, 0.45, 0.84, 1]} />
+        </Circle>
+        <Path path={grain} color={theme.ink} opacity={0.55} />
+        {/* the rim, the specular light, the outline */}
+        <Path path={rim} color={W_(0.16)} style="stroke" strokeWidth={1.4} />
+        <Circle cx={X} cy={Y} r={r - 1} color={W_(0.07)} style="stroke" strokeWidth={0.75} />
+        <Group transform={[{ translateX: X - r * 0.36 }, { translateY: Y - r * 0.5 }, { rotate: -0.6 }, { scaleY: 0.52 }]}>
+          <Circle cx={0} cy={0} r={r * 0.36}><RadialGradient c={vec(0, 0)} r={r * 0.36} colors={[W_(0.55), W_(0)]} /></Circle>
+        </Group>
+        <Circle cx={X - r * 0.5} cy={Y - r * 0.3} r={Math.max(1, r * 0.045)} color={W_(0.75)} />
+        <Circle cx={X} cy={Y} r={r} color={I_(hot ? 0.95 : 0.5)} style="stroke" strokeWidth={hot ? 1.4 : 0.9} />
+      </Group>
+      {hot && <Circle cx={X} cy={Y} r={r + 18 * s} color={I_(0.55)} style="stroke" strokeWidth={0.9} />}
+      {/* the ring of light (under its zone the plan needs a reread: no ring) */}
+      {!under && (
+        <>
+          <Circle cx={X} cy={Y} r={ra} color={I_(hot ? 0.4 : 0.22)} style="stroke" strokeWidth={1}>
+            {dash && <DashPathEffect intervals={dash} />}
+          </Circle>
+          <Path path={arc} style="stroke" strokeWidth={1.9} strokeCap="round">
+            <SweepGradient c={vec(X, Y)} origin={vec(X, Y)} transform={[{ rotate: -Math.PI / 2 }]}
+              colors={steps.map(u => I_(lit * (0.18 + 0.82 * Math.pow(u, 1.4))))} positions={steps.map(u => u * Math.max(want, 0.01))} />
+          </Path>
+          <Group opacity={headOn}>
+            <Circle c={head} r={9}><RadialGradient c={head} r={9} colors={[W_(hot ? 0.55 : 0.4), W_(0)]} /></Circle>
+            <Circle c={head} r={2.5} color={theme.ink} />
+          </Group>
+        </>
+      )}
+      {/* the capsule: the name and the plan's upside */}
+      {fonts && (
+        <Group transform={capAt}>
+          <RoundedRect x={-cs.w / 2} y={-cs.h / 2} width={cs.w} height={cs.h} r={cs.h / 2} color={K_(hot ? 0.62 : 0.48)} />
+          <RoundedRect x={-cs.w / 2} y={-cs.h / 2} width={cs.w} height={cs.h} r={cs.h / 2} color={I_(hot ? 0.4 : 0.16)} style="stroke" strokeWidth={0.75} />
+          <SkText x={-cs.w / 2 + 11} y={3.8} text={t1} font={fonts.cap} color={I_(hot ? 1 : 0.94)} />
+          {!!t2 && <SkText x={-cs.w / 2 + 17 + cs.w1} y={3.6} text={t2} font={fonts.up} color={I_(hot ? 0.8 : 0.58)} />}
+          {!!p.word && (
+            <Group opacity={wordOn}>
+              <SkText x={-fonts.word.measureText(p.word).width / 2} y={cs.h / 2 + 13} text={p.word} font={fonts.word} color={theme.ink} />
+            </Group>
+          )}
+        </Group>
+      )}
+    </Group>
   );
 }
