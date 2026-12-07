@@ -3,9 +3,12 @@
 # updates get reviewed instead of ignored. Security fixes for known
 # vulnerabilities come separately and are not held to this schedule.
 #
-# Expo pins React Native and its native modules to one SDK; a major version of
-# any of them is an SDK upgrade, done with `npx expo install --fix` and tested
-# on a phone, never a weekly bump.
+# Expo pins React Native, React and every native module to one SDK, to the
+# exact version its native code was built against: a bump of any of them is
+# an SDK upgrade, done with `npx expo install --fix` and tested on a phone,
+# never a weekly bump. CI checks JavaScript only and cannot catch a native
+# mismatch (2026-12-07: a grouped bump of gesture-handler, reanimated,
+# screens and worklets passed CI and would have broken the APK).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -19,21 +22,23 @@ updates:
       npm:
         patterns: ["*"]
     ignore:
+      # SDK-pinned: only an SDK upgrade moves them
       - dependency-name: "expo"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "expo-*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@expo/*"
       - dependency-name: "react"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "react-native"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "react-native-*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@react-native*"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-async-storage/*"
       - dependency-name: "@shopify/react-native-skia"
+      - dependency-name: "@types/react"
+      # Mobile Wallet Adapter carries native code too: patches only
+      - dependency-name: "@solana-mobile/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # the toolchain Expo's tsconfig is written for
+      - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions

@@ -86,6 +86,11 @@ that release.
   locked to its bundled page). A change that touches one of those keeps the
   promise or updates the policy in the same pull request.
 - `android.allowBackup` stays `false`; `test/repo.test.mjs` holds it.
+- Dependabot never bumps an SDK-pinned package (expo, react, react-native,
+  native modules, Skia): CI checks JavaScript only and cannot see a native
+  mismatch. Those move with an SDK upgrade (`npx expo install --fix`), built
+  and tested on a phone. A Dependabot pull request is merged only with CI
+  green and nothing native in it.
 
 ## Brand
 
