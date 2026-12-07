@@ -102,6 +102,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
       <View style={st_.gap}>
         <Text style={[st_.lead, { color: ink }]}>Connect a Solana wallet to trade ${t.symbol}. {WALLET_WORDS.hint}</Text>
         <Primary theme={theme} label={connecting ? 'Open your wallet app…' : WALLET_WORDS.connect} disabled={!!connecting} onPress={connect} />
+        {noWallet && <Text style={[st_.lead, { color: theme.mute }]}>No Solana wallet app on this phone yet. Get one, set it up, then tap Connect wallet again.</Text>}
         {noWallet && (
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {WALLET_APPS.map(w => <Primary key={w.pkg} theme={theme} label={`Get ${w.name}`} onPress={() => getWalletApp(w.pkg)} />)}

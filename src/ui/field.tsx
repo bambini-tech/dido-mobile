@@ -32,6 +32,7 @@ export function useFieldData(): FieldData {
 }
 
 /* ---- the nodes (DiDo's feedGarden) ---- */
+const bare = (s: string | null | undefined) => String(s || '?').replace(/^\$+/, '') || '?';
 export function roomLeft(r: BoardRow, q?: Quote) {
   const px = (q && q.px) || r.price_at_read, tp = r.target && r.target[0], top = r.entry && r.entry[1];
   if (!(px! > 0) || !(tp! > 0) || !(top! > 0) || tp! <= top!) return null;
@@ -41,11 +42,11 @@ export function buildNodes(board: Board | null, rows: BoardRow[], q: Map<string,
   if (!board) return [];
   const lit = rows.map(r => {
     const k = keyOf(r.chain, r.address), qq = q.get(k), sig = boardSignal(r, qq ? qq.px : null);
-    return { k, chain: r.chain, address: r.address, symbol: r.symbol || '?', lit: true, liq: r.liq, up: r.upside_pct ?? null, left: roomLeft(r, qq), state: sig.k, word: sig.word, img: r.img || null, top10: r.top10_pct ?? null, support: !!r.support };
+    return { k, chain: r.chain, address: r.address, symbol: bare(r.symbol), lit: true, liq: r.liq, up: r.upside_pct ?? null, left: roomLeft(r, qq), state: sig.k, word: sig.word, img: r.img || null, top10: r.top10_pct ?? null, support: !!r.support };
   });
   const seen = new Set(lit.map(n => n.k));
   const faint = board.let_go.filter(g => !seen.has(keyOf(g.chain, g.address)))
-    .map(g => ({ k: keyOf(g.chain, g.address), chain: g.chain, address: g.address, symbol: g.symbol || '?', lit: false, liq: g.liq }));
+    .map(g => ({ k: keyOf(g.chain, g.address), chain: g.chain, address: g.address, symbol: bare(g.symbol), lit: false, liq: g.liq }));
   return [...lit, ...faint];
 }
 
@@ -60,7 +61,7 @@ export function emptyNote(b: Board) {
 export function fieldCounts(b: Board | null, rows: BoardRow[]) {
   if (!b) return '';
   const at = b.read_at ? ` · read ${hhmm(b.read_at)}` : '';
-  return `${rows.length} pick${rows.length === 1 ? '' : 's'} · ${b.let_go.length} let go${at}`;
+  return `${rows.length} pick${rows.length === 1 ? '' : 's'} of ${rows.length + b.let_go.length} tokens read${at}`;
 }
 
 /* ---- the card a tap shows ---- */
@@ -82,9 +83,9 @@ export function Peek({ peek, q, width, height, close, top: minTop = 12 }: { peek
           <TokenLogo uri={(qq && qq.img) || n.img} symbol={n.symbol} size={30} theme={theme} />
         </View>
         {n.lit ? (
-          <Text style={s.word}>{n.word}{n.up != null ? ` · +${Math.round(n.up)}% planned` : ''}</Text>
+          <Text style={s.word}>{n.word}{n.up != null ? ` · the plan aims for +${Math.round(n.up)}%` : ''}</Text>
         ) : (
-          <Text style={s.word}>let go this round{n.liq ? ` · liq ${DD.fmtLarge(n.liq)}` : ''}</Text>
+          <Text style={s.word}>read this round, not a pick{n.liq ? ` · liquidity ${DD.fmtLarge(n.liq)}` : ''}</Text>
         )}
         <View style={s.acts}>
           <Pill small on label="Scan token" onPress={() => { tapFeel(); close(); openToken(n.chain, n.address); }} />

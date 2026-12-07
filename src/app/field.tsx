@@ -69,10 +69,10 @@ export default function Field() {
         <View style={[s.help, { top: insets.top + 56 }]}>
           <Glass solid radius={20} style={{ padding: 16 }}>
             <Text style={s.helpTxt} onPress={() => setHelp(false)}>
-              Every token the board read this round. The lit ones are its picks: bigger with more liquidity, higher the more room to their sell
-              level, a ring when in the buy zone, the arc of light the share of the move still ahead. The faint ones were let go; their names
-              come up as you zoom in. Drag to fly, pinch to zoom, tap a bubble for its card, double-tap it to open its scan, double-tap open
-              water to dive in there.
+              Every token DiDo read this round. The bright glass bubbles are its picks, at a good entry right now: bigger with more
+              liquidity, higher with more room to grow, the ring of light how much of the planned move is still ahead. The small ones were
+              read and passed over; their names come up as you zoom in. Drag to fly, pinch to zoom, tap a bubble for its card, double-tap
+              it to open its full scan.
             </Text>
           </Glass>
         </View>

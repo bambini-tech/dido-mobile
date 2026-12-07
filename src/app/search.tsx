@@ -11,6 +11,10 @@ import { findPairs, type Pair } from '../data/pipeline';
 import { holdPair } from '../state/pairs';
 import { Change, ChainTag, Row, TokenLogo } from '../ui/bits';
 import { useTheme } from '../ui/theme';
+import { Water } from '../ui/Water';
+import { Glass, Label } from '../ui/glass';
+import { useRecent } from '../state/recent';
+import { useFieldData, openToken } from '../ui/field';
 
 export default function Search() {
   const theme = useTheme();
@@ -20,6 +24,18 @@ export default function Search() {
   const [rows, setRows] = useState<Pair[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const runId = useRef(0);
+  const recent = useRecent();
+  const field = useFieldData();
+  /* one tap to something real: what is trending, what you opened lately */
+  const quick = (() => {
+    const seen = new Set<string>(), out: { chain: string; address: string; symbol: string; img: string | null }[] = [];
+    const add = (chain: string, address: string, symbol: string, img: string | null) => {
+      const k = chain + ':' + address.toLowerCase(); if (seen.has(k) || out.length >= 10) return; seen.add(k); out.push({ chain, address, symbol, img });
+    };
+    recent.slice(0, 4).forEach(r => add(r.chain, r.address, r.symbol, r.image));
+    ((field.board && field.board.hot) || []).forEach(r => add(r.chain, r.address, r.symbol || '?', r.img || null));
+    return out;
+  })();
 
   const open = (p: Pair) => {
     holdPair(p);
@@ -46,6 +62,7 @@ export default function Search() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top + 8 }}>
+      <Water />
       <View style={st.bar}>
         <View style={[st.field, { backgroundColor: theme.card, borderColor: theme.ink }]}>
           <TextInput
@@ -61,13 +78,39 @@ export default function Search() {
             style={[st.input, { color: theme.ink }]}
             selectionColor={theme.ink}
           />
-          {busy && <ActivityIndicator color={theme.ink} />}
+          {busy ? <ActivityIndicator color={theme.ink} /> : (
+            <Pressable onPress={submit} disabled={!q.trim()} hitSlop={8} style={[st.go, { backgroundColor: theme.contrastBg, opacity: q.trim() ? 1 : 0.35 }]}>
+              <Text style={[st.goTxt, { color: theme.contrastInk, fontFamily: theme.mono }]}>GO</Text>
+            </Pressable>
+          )}
         </View>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Text style={[st.cancel, { color: theme.mute }]}>Cancel</Text>
         </Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled">
+        {!rows && !busy && !err && (
+          <View style={{ paddingHorizontal: 14, gap: 14, paddingTop: 6 }}>
+            <Glass radius={20} style={{ padding: 16, gap: 6 }}>
+              <Text style={[st.hintTitle, { color: theme.ink }]}>Scan any token</Text>
+              <Text style={[st.hint, { color: theme.mute }]}>Type a name or a ticker (BONK, PEPE) or paste a contract address, then press GO. DiDo reads its chart, scores it, and shows where to enter and where to take profit.</Text>
+            </Glass>
+            {quick.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Label>{recent.length ? 'OPENED LATELY AND TRENDING' : 'TRENDING NOW'}</Label>
+                <View style={st.chips}>
+                  {quick.map(t => (
+                    <Pressable key={t.chain + t.address} onPress={() => { Haptics.selectionAsync().catch(() => {}); router.back(); openToken(t.chain, t.address); }}
+                      style={({ pressed }) => [st.chip, { backgroundColor: theme.pane, borderColor: theme.glassLine, opacity: pressed ? 0.75 : 1 }]}>
+                      <TokenLogo uri={t.img} symbol={t.symbol} size={22} theme={theme} />
+                      <Text style={[st.chipTxt, { color: theme.ink }]} numberOfLines={1}>${t.symbol}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        )}
         {err && <Text style={[st.msg, { color: theme.mute }]}>{err}</Text>}
         {rows && rows.length > 1 && <Text style={[st.msg, { color: theme.faint }]}>On more than one chain. Pick one:</Text>}
         {(rows || []).map(p => (
@@ -98,6 +141,13 @@ const st = StyleSheet.create({
   field: { flex: 1, height: 50, borderRadius: 25, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18 },
   input: { flex: 1, fontSize: 16, height: 50 },
   cancel: { fontSize: 15 },
+  go: { height: 34, borderRadius: 17, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
+  goTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  hintTitle: { fontSize: 16, fontWeight: '700' },
+  hint: { fontSize: 13.5, lineHeight: 19 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { height: 38, borderRadius: 19, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 14 },
+  chipTxt: { fontSize: 13.5, fontWeight: '600', flexShrink: 0 },
   msg: { paddingHorizontal: 18, paddingVertical: 12, fontSize: 13.5 },
   sym: { fontSize: 15.5, fontWeight: '600', flexShrink: 1 },
   meta: { fontSize: 11.5, marginTop: 2 },

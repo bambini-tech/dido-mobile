@@ -238,10 +238,9 @@ export default function TokenScreen() {
             </Glass>
             </Safe>
 
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={420} /></Safe>
-
             {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
             {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} /></Safe>
             <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
           </>
         )}
@@ -356,7 +355,9 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
   const total = (info.buys_24h || 0) + (info.sells_24h || 0);
   const cells: [string, string][] = [
     ['mcap', DD.fmtLarge(info.market_cap || info.fdv)],
-    ['liquidity', DD.fmtLiquidity(info)],
+    // "$58.0K USDC · $128K pool": the real liquidity in the tile, the whole pool under it
+    (() => { const parts = String(DD.fmtLiquidity(info) || '—').split(' · ');
+      return parts.length > 1 ? [`liquidity · ${parts[1]}`, parts[0]] : ['liquidity', parts[0]]; })() as [string, string],
     ['vol 24h', !(+info.volume_24h > 0) && info.priced_via ? 'n/a' : DD.fmtLarge(info.volume_24h)],
     ['buy share 24h', total > 0 ? `${Math.round(info.buys_24h / total * 100)}%` : '—'],
     ['age', info.age_label || (info.age_days != null ? `${Math.round(info.age_days)}d` : '—')],
@@ -369,7 +370,7 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
         {cells.map(([k, v]) => (
           <View key={k} style={st.cell}>
             <Text style={[st.cellV, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{v}</Text>
-            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>{k}</Text>
+            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={2}>{k}</Text>
           </View>
         ))}
       </View>
