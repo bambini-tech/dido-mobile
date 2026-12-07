@@ -10,7 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { addWallet, bookState, forget, loadBook, readBook, useBook } from '../state/book';
 import { useTrade, useWallet } from '../trade/useTrade';
-import { IS_SEEKER, WALLET_APPS, WALLET_WORDS, getWalletApp, isNoWallet } from '../state/device';
+import { IS_SEEKER, WALLET_WORDS } from '../state/device';
+import { WalletChooser } from '../ui/WalletChooser';
 import { tapFeel } from '../ui/field';
 import { Book, short } from '../ui/WalletBook';
 import { Glass, Label, Pill } from '../ui/glass';
@@ -27,25 +28,13 @@ export default function Portfolio() {
   const [adding, setAdding] = useState(false);
   const [typed, setTyped] = useState('');
   const [bad, setBad] = useState('');
-  const [connecting, setConnecting] = useState(false);
   const [showUnasked, setShowUnasked] = useState(false);
-  const [noWallet, setNoWallet] = useState(false);
 
   // the last read at once, then a new one when it is older than two minutes (DiDo's WAL_CACHE_MS)
   useEffect(() => { loadBook().then(() => { const s = bookState().scan; if (!s || Date.now() - s.at > 120000) readBook(false); }); }, []);
   // the wallet connected with the Seeker joins the portfolio, as DiDo's connected wallet joins its card
   useEffect(() => { if (wallet && wallet.kind === 'solana' && wallet.address) addWallet(wallet.address); }, [wallet && wallet.address]);
 
-  const connect = async () => {
-    if (!trade) return;
-    tapFeel(); setConnecting(true); setBad('');
-    try { await trade.WALLET.connectSolana(trade.mwaName); }
-    catch (e: any) {
-      if (isNoWallet(e)) setNoWallet(true);
-      else if (!e || (e.code !== 'rejected' && e.code !== 4001)) setBad(String((e && e.message) || 'The wallet did not connect.'));
-    }
-    finally { setConnecting(false); }
-  };
   const submit = async (v: string) => {
     const ok = await addWallet(v);
     if (ok) { setAdding(false); setTyped(''); setBad(''); } else setBad('That is not an EVM (0x…) or a Solana address.');
@@ -75,20 +64,8 @@ export default function Portfolio() {
         {(!has || adding) && (
           <Glass solid radius={22} style={{ padding: 18, gap: 12 }}>
             {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
-            {(!b.sol) && (
-              <Pressable disabled={!trade || connecting} onPress={connect} style={({ pressed }) => [st.primary, { opacity: !trade ? 0.4 : pressed ? 0.8 : 1 }]}>
-                {connecting ? <ActivityIndicator color={theme.contrastInk} /> : <Text style={st.primaryTxt}>{WALLET_WORDS.connect.toUpperCase()}</Text>}
-              </Pressable>
-            )}
-            {!b.sol && !noWallet && <Text style={st.small}>{WALLET_WORDS.hint}</Text>}
-            {!b.sol && noWallet && (
-              <View style={{ gap: 8 }}>
-                <Text style={st.lead}>No Solana wallet app on this phone yet. Get one, then connect, or follow your address below.</Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {WALLET_APPS.map(w => <Pill key={w.pkg} small label={`Get ${w.name}`} onPress={() => { tapFeel(); getWalletApp(w.pkg); }} />)}
-                </View>
-              </View>
-            )}
+            {!b.sol && <Text style={st.small}>{WALLET_WORDS.hint}</Text>}
+            {!b.sol && (trade ? <WalletChooser trade={trade} onError={setBad} /> : <ActivityIndicator color={theme.ink} />)}
             <Label>OR FOLLOW AN ADDRESS (EVM OR SOLANA)</Label>
             <View style={st.inputRow}>
               <TextInput value={typed} onChangeText={(t) => { setTyped(t); setBad(''); }} onSubmitEditing={() => submit(typed)} placeholder="0x… or a Solana address"

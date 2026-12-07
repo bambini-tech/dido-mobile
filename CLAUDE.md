@@ -126,3 +126,27 @@ decisions repeat and communicate a clean system with premium UI".
   double tap resets. In the scrolling token page, one finger up or down
   always scrolls the page; full screen, one finger moves the content any
   way.
+
+## Wallets: any Android phone, Seeker first
+
+Decided 2026-12-07 by the owner, after "Connect wallet" opened Phantom on a
+Samsung without connecting: "we need to be easy to use and connect with all
+kinds of phones, not only solana seeker phones".
+
+- Phantom and Solflare are reached by their own documented app links
+  (`src/trade/deeplink.ts`), the way they support native apps on every
+  phone. Mobile Wallet Adapter (`src/trade/mwa.ts`) is the way to the
+  Seeker's Seed Vault and to any other wallet that speaks it.
+- One chooser everywhere (`src/ui/WalletChooser.tsx`): on a Seeker, Seed
+  Vault leads; elsewhere Phantom and Solflare lead and "Other wallet" is
+  Mobile Wallet Adapter.
+- Each is a Wallet Standard wallet that DiDo's `wallet.js` finds unchanged,
+  so `verify.js` reads every transaction before any wallet is asked.
+- An app-link answer is checked before it is used: the signed transaction
+  carries exactly the message that was checked and a valid signature by the
+  connected key; a sign-in signature verifies against that key. Never relax
+  these checks to make a wallet work.
+- The link key pair and the wallet's session live in memory for this run
+  only. Never write them to storage.
+- `test/deeplink.test.mjs` plays the wallet's side of the protocol; a change
+  to the protocol code keeps it green.

@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.9.0] - 2026-12-07
+
+### Added
+- **Connect Phantom or Solflare on any Android phone.** The wallet chooser
+  names them: tap yours, approve in the wallet, and you are back in DiDo,
+  connected. Signing a trade or the sign-in works the same way. On a
+  Seeker, Seed Vault leads the list.
+- "Other wallet" connects any Solana wallet app with Mobile Wallet Adapter.
+- A wallet that is not installed says so on its button, with a way to get it.
+
+### Changed
+- The trade sheet and the portfolio use the same wallet chooser.
+
+### Fixed
+- On phones that are not a Seeker (a Samsung with Phantom), "Connect wallet"
+  opened Phantom without connecting. Phantom and Solflare now connect
+  through their own app links.
+
+### Security
+- Every answer from a wallet app link is checked before it is used: a
+  signed transaction must be exactly the one DiDo checked, signed by the
+  connected account, and a sign-in signature must match that account. A
+  wallet that changed anything is refused and nothing is sent.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added
