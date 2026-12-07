@@ -16,7 +16,6 @@ import { Glass, Pill } from './glass';
 import { Water } from './Water';
 import { theme } from './theme';
 import { TokenLogo } from './bits';
-import { Canvas, Circle, Group } from '@shopify/react-native-skia';
 
 const PAGE = require('../engine/holdermap.generated.js') as string;
 const BASE_MS = 60000, FULL_MS = 120000;   // DiDo's HOLDER_BASE_TIMEOUT_MS / HOLDER_FULL_TIMEOUT_MS
@@ -192,103 +191,54 @@ function stateLine(h: Holders) {
   return null;
 }
 
-/* The holder pane on the token screen, drawn natively: a live web page
-   inside the scrolling screen took every drag on Android and the page under
-   it stopped scrolling (found on a cloud phone, 0.6.1). So the screen shows
-   the holders as the app's own drawing: the top wallets as bubbles (area by
-   share, the ones in a group ringed), three facts in plain words and the
-   groups. The map itself, DigitalDon's one implementation, opens full screen
-   on a tap, where nothing scrolls under it. */
-type Bub = { x: number; y: number; r: number; pct: number; grouped: boolean };
-function packBubbles(owners: { pct: number; grouped: boolean }[], W: number, H: number): Bub[] {
-  const list = owners.filter(o => o.pct > 0).slice(0, 36);
-  if (!list.length) return [];
-  const max = Math.max(...list.map(o => o.pct));
-  const R = Math.min(W, H) * 0.2;
-  const out: Bub[] = [];
-  for (const o of list) {
-    const r = Math.max(3, R * Math.sqrt(o.pct / max));
-    let placed: Bub | null = null;
-    for (let t = 0; t < 900 && !placed; t++) {
-      const a = t * 0.5, d = 2.2 * Math.sqrt(t) * 3.2;
-      const x = W / 2 + Math.cos(a) * d * 1.35, y = H / 2 + Math.sin(a) * d;
-      if (x - r < 2 || x + r > W - 2 || y - r < 2 || y + r > H - 2) continue;
-      if (out.every(q => Math.hypot(q.x - x, q.y - y) >= q.r + r + 2.5)) placed = { x, y, r, pct: o.pct, grouped: o.grouped };
-    }
-    if (placed) out.push(placed);
-  }
-  return out;
-}
+/* The holder pane opens the token screen: the real map, DigitalDon's one
+   implementation, live in the page (owner, 2026-12-07: "the cluster view is
+   one of our highlights so it should be the #1 spot with the chart view below
+   it"). A drag on the map moves the map, as on dido.surf; the page scrolls
+   from anywhere else, so the map takes at most about half the screen and
+   always leaves room under it. Under the map, three facts in plain words and
+   the holder-quality note; ⤢ opens the same map on the whole screen. */
 const pc = (v: any) => (typeof v === 'number' && isFinite(v) ? `${v >= 10 ? Math.round(v) : v.toFixed(1)}%` : '–');
 
-export function HolderPane({ info, holders }: { info: any; holders: Holders | null; height?: number }) {
+export function HolderPane({ info, holders, height }: { info: any; holders: Holders | null; height: number }) {
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [w, setW] = useState(0);
   const insets = useSafeAreaInsets();
-  const d = holders ? holders.full || holders.base : null;
-  const groups: any[] = d && Array.isArray(d.clusters) ? d.clusters.filter((c: any) => c && c.pct > 0) : [];
-  const inGroup = useMemo(() => new Set(groups.flatMap((g: any) => (Array.isArray(g.members) ? g.members : [])).map((a: string) => String(a).toLowerCase())), [d]);
-  const owners = useMemo(() => (d && Array.isArray(d.top_owners) ? d.top_owners : [])
-    .map((o: any) => ({ pct: +o.pct || 0, grouped: inGroup.has(String(o.address || '').toLowerCase()) })), [d, inGroup]);
-  const CH = 170;
-  const bubbles = useMemo(() => (w > 0 ? packBubbles(owners, w, CH) : []), [owners, w]);
   if (!info || !holders) return null;
+  const d = holders.full || holders.base;
   const line = err || stateLine(holders);
-  const failed = holders.state === 'failed';
   const facts = d ? [
     ['top 10 wallets hold', pc(d.top10_pct)],
     ['largest wallet', pc(d.largest_wallet_pct)],
     ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders.full ? '0%' : '…'],
   ] : [];
+  const full = () => { Haptics.selectionAsync().catch(() => {}); setOpen(true); };
   return (
     <>
-      <Pressable disabled={failed || !d} onPress={() => { Haptics.selectionAsync().catch(() => {}); setOpen(true); }}>
-        {({ pressed }) => (
-          <Glass style={[s.pane, { opacity: pressed ? 0.85 : 1 }]} radius={24}>
-            <View style={s.head}>
-              <Text style={s.title}>WHO HOLDS IT</Text>
-              {!!line && <Text style={s.state} numberOfLines={1}>{line}</Text>}
-            </View>
-            {!d ? (
-              <Text style={s.wait}>{failed ? (holders.note || 'The holder map did not load.') : 'Reading the top wallets…'}</Text>
-            ) : (
-              <>
-                <View style={{ height: CH, marginHorizontal: 12 }} onLayout={e => setW(Math.round(e.nativeEvent.layout.width))}>
-                  {w > 0 && (
-                    <Canvas style={{ width: w, height: CH }}>
-                      {bubbles.map((b, i) => (
-                        <Group key={i}>
-                          <Circle cx={b.x} cy={b.y} r={b.r} color={`rgba(237,237,236,${b.grouped ? 0.22 : 0.1})`} />
-                          <Circle cx={b.x} cy={b.y} r={b.r} color={`rgba(237,237,236,${b.grouped ? 0.85 : 0.35})`} style="stroke" strokeWidth={b.grouped ? 1.4 : 0.8} />
-                        </Group>
-                      ))}
-                    </Canvas>
-                  )}
-                </View>
-                <View style={s.facts}>
-                  {facts.map(([k, v]) => (
-                    <View key={k} style={s.fact}>
-                      <Text style={s.factV}>{v}</Text>
-                      <Text style={s.factK} numberOfLines={2}>{k}</Text>
-                    </View>
-                  ))}
-                </View>
-                {groups.length > 0 && (
-                  <View style={s.groups}>
-                    {groups.slice(0, 6).map((g: any, i: number) => (
-                      <View key={i} style={s.gpill}><Text style={s.gtxt}>{String.fromCharCode(65 + i)} · {pc(g.pct)} · {g.wallets} wallets</Text></View>
-                    ))}
-                  </View>
-                )}
-                {!!d.quality_note && <Text style={s.note} numberOfLines={2}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
-                <View style={s.cta}><Text style={s.ctaTxt}>OPEN THE WALLET MAP ›</Text></View>
-                <Text style={s.legend}>A ringed bubble is a wallet in a group: wallets funded from the same place, likely one owner.</Text>
-              </>
-            )}
-          </Glass>
+      <Glass style={s.pane} radius={24}>
+        <View style={s.head}>
+          <Text style={s.title}>WHO HOLDS IT</Text>
+          {line ? <Text style={s.state} numberOfLines={1}>{line}</Text> : <View style={{ flex: 1 }} />}
+          <Pressable onPress={full} hitSlop={10} style={({ pressed }) => [s.fullBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={s.fullTxt}>⤢ FULL</Text>
+          </Pressable>
+        </View>
+        <View style={{ height }}>
+          <MapView info={info} holders={holders} interactive onError={setErr} />
+        </View>
+        {d && (
+          <View style={s.facts}>
+            {facts.map(([k, v]) => (
+              <View key={k} style={s.fact}>
+                <Text style={s.factV}>{v}</Text>
+                <Text style={s.factK} numberOfLines={2}>{k}</Text>
+              </View>
+            ))}
+          </View>
         )}
-      </Pressable>
+        {!!(d && d.quality_note) && <Text style={s.note} numberOfLines={2}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
+        <Text style={s.legend}>Drag to move the map, pinch to zoom, tap a wallet for its story. A ring joins wallets funded from the same place, likely one owner.</Text>
+      </Glass>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
           <Water />
@@ -310,24 +260,18 @@ export function HolderPane({ info, holders }: { info: any; holders: Holders | nu
 }
 
 const s = StyleSheet.create({
-  pane: { marginHorizontal: 12, marginTop: 14, paddingBottom: 14 },
-  wait: { color: theme.mute, fontSize: 13, paddingHorizontal: 14, paddingVertical: 18 },
+  pane: { marginHorizontal: 12, marginTop: 8, paddingBottom: 14, overflow: 'hidden' },
+  fullBtn: { height: 26, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, paddingHorizontal: 10, justifyContent: 'center' },
+  fullTxt: { color: theme.ink, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.1 },
   facts: { flexDirection: 'row', marginHorizontal: 14, marginTop: 10, gap: 8 },
   fact: { flex: 1, borderRadius: 14, backgroundColor: theme.dot, paddingVertical: 10, paddingHorizontal: 10, gap: 2 },
   factV: { color: theme.ink, fontFamily: theme.mono, fontSize: 17, fontWeight: '700' },
   factK: { color: theme.mute, fontSize: 11, lineHeight: 14 },
-  groups: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginHorizontal: 14, marginTop: 10 },
-  gpill: { height: 26, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, paddingHorizontal: 10, justifyContent: 'center' },
-  gtxt: { color: theme.ink, fontFamily: theme.mono, fontSize: 10.5, letterSpacing: 0.3 },
   note: { color: theme.mute, fontSize: 12.5, lineHeight: 17, marginHorizontal: 14, marginTop: 10 },
-  cta: { alignSelf: 'flex-start', marginLeft: 14, marginTop: 12, height: 34, borderRadius: 17, backgroundColor: theme.contrastBg, paddingHorizontal: 14, justifyContent: 'center' },
-  ctaTxt: { color: theme.contrastInk, fontFamily: theme.mono, fontSize: 11, letterSpacing: 1.1, fontWeight: '700' },
   legend: { color: theme.faint, fontSize: 11, lineHeight: 15, marginHorizontal: 14, marginTop: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4, gap: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 },
   title: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
-  state: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, flexShrink: 1 },
-  foot: { position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' },
-  footTxt: { color: theme.faint, fontFamily: theme.mono, fontSize: 9, letterSpacing: 1.4 },
+  state: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, flexShrink: 1, flex: 1, textAlign: 'right' },
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   barTok: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   barTitle: { color: theme.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },

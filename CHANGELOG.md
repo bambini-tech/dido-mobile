@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0] - 2026-12-07
+
+### Changed
+- A token's page opens on its holders: the live wallet cluster map, the same
+  one as on dido.surf, leads the page, with the chart right under it. Drag to
+  move it, pinch to zoom, tap a wallet for its story; ⤢ Full opens it on the
+  whole screen. Under the map, the top ten's share, the largest wallet, the
+  share held in groups and a note on holder quality.
+
+### Fixed
+- The Buy and Sell bar is solid: the page no longer shows through it on
+  phones with a transparent navigation bar.
+- The pool's liquidity line wraps instead of being cut off on phones with
+  larger text.
+
 ## [0.6.2] - 2026-12-07
 
 ### Fixed

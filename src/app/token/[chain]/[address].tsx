@@ -56,7 +56,7 @@ export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   useWatch(); // re-render when the star changes
   const [head, setHead] = useState<{ pair: any; info: any } | null>(null);
   const [read, setRead] = useState<Read | null>(null);
@@ -167,6 +167,8 @@ export default function TokenScreen() {
 
   const chartW = width - 24;
   const chartH = 290;
+  /* the map leads the page and leaves room under it to scroll the page from */
+  const mapH = Math.round(Math.min(440, Math.max(300, winH * 0.44)));
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -210,6 +212,8 @@ export default function TokenScreen() {
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {info && (
           <>
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} /></Safe>
+
             <View style={st.price}>
               <Text style={[st.name, { color: theme.mute }]} numberOfLines={1}>{info.name}</Text>
               <View style={st.priceLine}>
@@ -243,13 +247,12 @@ export default function TokenScreen() {
 
             {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
             {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} /></Safe>
             <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
           </>
         )}
       </ScrollView>
       {canTrade && (
-        <View onLayout={e => setDockH(Math.ceil(e.nativeEvent.layout.height))} style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.band, borderColor: theme.glassLine }]}>
+        <View onLayout={e => setDockH(Math.ceil(e.nativeEvent.layout.height))} style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.bg, borderColor: theme.glassLine }]}>
           {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
           <View style={st.dockRow}>
             <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
@@ -375,7 +378,7 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
         {cells.map(([k, v]) => (
           <View key={k} style={st.cell}>
             <Text style={[st.cellV, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{v}</Text>
-            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={2}>{k}</Text>
+            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={3}>{k}</Text>
           </View>
         ))}
       </View>
