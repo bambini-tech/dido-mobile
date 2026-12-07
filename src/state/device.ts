@@ -1,8 +1,9 @@
 /* The phone the app runs on. DiDo Mobile is made for the Solana Seeker first
  * (its Seed Vault is the wallet, one tap away) and works on any Android
- * phone, where the wallet is whichever Solana wallet app is installed
- * (Phantom, Solflare, ... through Mobile Wallet Adapter). The words and the
- * way to a wallet follow the phone; nothing else differs. */
+ * phone, where the wallet is Phantom or Solflare by their own app links, or
+ * any other Solana wallet app through Mobile Wallet Adapter (the chooser,
+ * ui/WalletChooser.tsx). The words and the order of the wallets follow the
+ * phone; nothing else differs. */
 import { Linking, Platform } from 'react-native';
 
 const c: any = (Platform as any).constants || {};
@@ -13,7 +14,7 @@ export const IS_SEEKER = Platform.OS === 'android' && /seeker|saga|solana\s*mobi
 
 export const WALLET_WORDS = IS_SEEKER
   ? { connect: 'Connect Seed Vault', hint: 'Your Seeker\'s own wallet: Seed Vault, approved on the phone itself.' }
-  : { connect: 'Connect wallet', hint: 'Phantom, Solflare or any Solana wallet app on this phone.' };
+  : { connect: 'Connect wallet', hint: 'Pick your wallet app: you approve there and come straight back.' };
 
 /** Solana wallet apps with Mobile Wallet Adapter, for a phone that has none. */
 export const WALLET_APPS = [
@@ -23,5 +24,5 @@ export const WALLET_APPS = [
 export function getWalletApp(pkg: string) {
   Linking.openURL(`market://details?id=${pkg}`).catch(() => Linking.openURL(`https://play.google.com/store/apps/details?id=${pkg}`).catch(() => {}));
 }
-/** The wallet layer's "no wallet app on this phone" (trade/mwa.ts). */
-export const isNoWallet = (e: any) => !!e && (e.code === 'no_wallet' || /no solana wallet app/i.test(String(e.message || '')));
+/** The wallet layer's "no wallet app on this phone" (trade/mwa.ts, trade/deeplink.ts). */
+export const isNoWallet = (e: any) => !!e && (e.code === 'no_wallet' || /no solana wallet app|not installed on this phone/i.test(String(e.message || '')));

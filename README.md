@@ -59,7 +59,9 @@ repository is new work, started on 5 December 2026. Built so far (see
   zones, trade plan and pool), haptics, and DiDo's look drawn on the GPU.
 - The portfolio: the Seeker's wallet or any EVM / Solana address, every
   chain's holdings, value and open PnL, as DiDo shows it.
-- Mobile Wallet Adapter (Seed Vault) connect and signing, and the trade sheet
+- Wallets on any Android phone: Phantom and Solflare through their own
+  encrypted app links, the Seeker's Seed Vault and any other wallet through
+  Mobile Wallet Adapter, one chooser for all of them; and the trade sheet
   that drives DiDo's trade steps from the phone.
 - CoinGecko's on-chain API as the app's market data, including a relay on
   DiDo's backend that keeps the key off the phone (changes in the DigitalDon

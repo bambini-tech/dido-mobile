@@ -21,11 +21,15 @@ on-call rotation.
   trade quotes) goes through DiDo's backend, which keeps its keys server-side
   and caps what they spend.
 - **Your wallet signs, the app never holds a key.** Trades go to your wallet
-  app through Solana Mobile Wallet Adapter (Seed Vault on a Seeker, or
-  Phantom, Solflare and others). Before the wallet is asked, DiDo's
-  transaction check (`verify.js`, the same module DiDo runs on the web)
-  reads the transaction and refuses one that does not match the trade on
-  screen.
+  app: through Solana Mobile Wallet Adapter (Seed Vault on a Seeker, or any
+  wallet that speaks it), or to Phantom and Solflare through their own
+  encrypted app links (NaCl box, a new key pair for every connection, kept
+  in memory only). Before the wallet is asked, DiDo's transaction check
+  (`verify.js`, the same module DiDo runs on the web) reads the transaction
+  and refuses one that does not match the trade on screen. After a wallet
+  signs through an app link, the app checks the answer too: the signed
+  transaction must carry exactly the message that was checked, signed by
+  the connected key, or nothing is sent.
 - **The sign-in session** is a 7-day token for DiDo's own records (trades,
   positions), never a wallet credential. It stays in the app's
   storage, which Android leaves out of backups.

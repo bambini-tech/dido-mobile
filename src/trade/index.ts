@@ -20,6 +20,7 @@ import { analyzePair, type Read } from '../data/pipeline';
 import { toggleWatch, isWatched } from '../state/watch';
 import { APP_ID, LOCATION, WINDOW, STORAGE, SESSION, CRYPTO, appFetch, loadStorage, setBackend } from './runtime';
 import { createMwaWallet, MWA_NAME } from './mwa';
+import { createDeeplinkWallet, DEEPLINK_WALLETS } from './deeplink';
 
 /** DiDo's backend (dido-backend). The app declares itself to it as a native client (X-DiDo-Client). */
 export const BACKEND = 'https://dido-backend.up.railway.app';
@@ -194,6 +195,8 @@ const HOST = Object.freeze({
 export type Trade = {
   API: any; WALLET: any; VERIFY: any; JOURNAL: any; SETTINGS: any; TERMS: any;
   flow: any; position: any; enabled: () => boolean; mwaName: string;
+  /** Phantom and Solflare by their own app links (any Android phone), then Mobile Wallet Adapter */
+  solanaWallets: readonly { name: string; pkg: string | null; via: 'link' | 'mwa' }[];
   txUrl: (chain: string, ref: string) => string | null; toast: (t: string) => void;
 };
 let started: Promise<Trade | null> | null = null;
@@ -203,8 +206,11 @@ export function startTrade(): Promise<Trade | null> {
     await loadStorage();
     setBackend(BACKEND);
     const mwa = createMwaWallet();
-    // wallet.js announces itself ready on load; Mobile Wallet Adapter answers.
-    WINDOW.addEventListener('wallet-standard:app-ready', (ev: any) => { try { ev.detail.register(mwa); } catch { /* none */ } });
+    const linked = DEEPLINK_WALLETS.map(createDeeplinkWallet);
+    // wallet.js announces itself ready on load; the phone's wallets answer.
+    WINDOW.addEventListener('wallet-standard:app-ready', (ev: any) => {
+      for (const w of [...linked, mwa]) { try { ev.detail.register(w); } catch { /* none */ } }
+    });
     const factory = require('../engine/trade.generated.js');
     // WalletConnect (EVM) is a later phase: its loader refuses, and it is never offered (WALLET.walletConnect is not called).
     const noModule = async () => { throw new Error('WalletConnect is not in this build'); };
@@ -247,7 +253,8 @@ export function startTrade(): Promise<Trade | null> {
     await readFeatures();
     resolveReady();
     if (enabled()) position.read();
-    return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, flow, position, enabled, mwaName: MWA_NAME, txUrl: HOST.txUrl, toast: HOST.toast });
+    return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, flow, position, enabled, mwaName: MWA_NAME,
+      solanaWallets: Object.freeze([...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]), txUrl: HOST.txUrl, toast: HOST.toast });
   })();
   return started;
 }
