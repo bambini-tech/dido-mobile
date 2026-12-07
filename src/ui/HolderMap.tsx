@@ -142,12 +142,31 @@ const DRIVER = `(function () {
       else loader.finish(function () { mount(data, st.info); });
     } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
   } };
+  /* Inside the scrolling token page (host side; the map block is untouched):
+     one finger up or down scrolls the page, sideways moves the map. Android
+     gives a vertical drag to the page and cancels it here; a cancelled press
+     is never a tap (the map would read it as one and open a wallet's card). */
+  window.addEventListener('pointercancel', function (e) {
+    try {
+      var t = e.target;
+      if (t && t.dispatchEvent && window.PointerEvent) t.dispatchEvent(new PointerEvent('pointermove', { pointerId: e.pointerId, clientX: e.clientX + 6, clientY: e.clientY, bubbles: true }));
+    } catch (err) {}
+  }, true);
+  /* Two fingers on the map: the app keeps the page still until they lift,
+     so a pinch zooms the map instead of scrolling the page. */
+  var fingers = 0, held = false;
+  function hold(on) { if (on !== held) { held = on; post({ t: 'hold', on: on }); } }
+  window.addEventListener('pointerdown', function () { fingers++; if (fingers >= 2) hold(true); }, true);
+  function lift() { fingers = Math.max(0, fingers - 1); if (!fingers) hold(false); }
+  window.addEventListener('pointerup', lift, true);
+  window.addEventListener('pointercancel', lift, true);
   post({ t: 'ready' });
 })(); true;`;
 
 function MapView({ info, holders, interactive, onError }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void }) {
   const ref = useRef<any>(null);
   const [ready, setReady] = useState(false);
+  const [held, setHeld] = useState(false);   // two fingers on the map: the page keeps still
   const feed = useMemo(() => JSON.stringify({ ...holders, info }), [holders, info]);
   useEffect(() => {
     if (ready) ref.current?.injectJavaScript(`window.DIDO_MAP && window.DIDO_MAP.feed(${feed}); true;`);
@@ -155,6 +174,7 @@ function MapView({ info, holders, interactive, onError }: { info: any; holders: 
   const onMessage = (e: WebViewMessageEvent) => {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') setReady(true);
+    else if (m.t === 'hold') setHeld(!!m.on);
     else if (m.t === 'error') onError(String(m.msg || 'the holder map failed'));
   };
   return (
@@ -173,6 +193,7 @@ function MapView({ info, holders, interactive, onError }: { info: any; holders: 
       domStorageEnabled={false}
       setSupportMultipleWindows={false}
       scrollEnabled={false}
+      nestedScrollEnabled={held}
       overScrollMode="never"
       style={{ flex: 1, backgroundColor: 'transparent' }}
       containerStyle={{ backgroundColor: 'transparent' }}
@@ -237,7 +258,7 @@ export function HolderPane({ info, holders, height }: { info: any; holders: Hold
           </View>
         )}
         {!!(d && d.quality_note) && <Text style={s.note} numberOfLines={2}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
-        <Text style={s.legend}>Drag to move the map, pinch to zoom, tap a wallet for its story. A ring joins wallets funded from the same place, likely one owner.</Text>
+        <Text style={s.legend}>Each bubble is a wallet, sized by what it holds. Swipe sideways to move the map, pinch to zoom, tap a wallet for its story. A ring joins wallets funded from the same place: likely one owner.</Text>
       </Glass>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>

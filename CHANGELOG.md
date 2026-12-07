@@ -2,12 +2,23 @@
 
 ## [0.7.0] - 2026-12-07
 
+### Added
+- **In short**, right under the map: DiDo's verdict at today's price in one
+  line ("Wait for a dip", "In the buy zone", "Not a buy") and one sentence
+  on why, with the plan's buy and sell prices; then the safety checks DiDo
+  shows on dido.surf (can you sell it, can more be minted, can tokens be
+  frozen, is it owned, its tax). A "?" means no data, never safe.
+- "? What is this" on the score: what the score means, and a plain line under
+  each reading (trend, RSI, pattern, range).
+
 ### Changed
 - A token's page opens on its holders: the live wallet cluster map, the same
-  one as on dido.surf, leads the page, with the chart right under it. Drag to
-  move it, pinch to zoom, tap a wallet for its story; ⤢ Full opens it on the
+  one as on dido.surf, leads the page, then In short, then the chart. Swipe
+  sideways to move the map, pinch to zoom, tap a wallet for its story; one
+  finger up or down still scrolls the page. ⤢ Full opens the map on the
   whole screen. Under the map, the top ten's share, the largest wallet, the
   share held in groups and a note on holder quality.
+- The trade plan reads "buy at" and "sell at".
 
 ### Fixed
 - The Buy and Sell bar is solid: the page no longer shows through it on

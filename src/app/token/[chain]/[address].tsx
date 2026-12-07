@@ -17,6 +17,7 @@ import { getJsonOnce } from '../../../data/http';
 import { analyzePair, fetchChartOhlcv, findPinned, infoFor, type Read } from '../../../data/pipeline';
 import { heldPair } from '../../../state/pairs';
 import { absorb, isWatched, toggleWatch, useWatch } from '../../../state/watch';
+import { signal } from '../../../data/board';
 import { opened } from '../../../state/recent';
 import { Glass, Pill } from '../../../ui/glass';
 import { Safe } from '../../../ui/Safe';
@@ -213,6 +214,7 @@ export default function TokenScreen() {
         {info && (
           <>
             <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} /></Safe>
+            <Safe name="In short"><InShort res={res} info={info} holders={holders} theme={theme} /></Safe>
 
             <View style={st.price}>
               <Text style={[st.name, { color: theme.mute }]} numberOfLines={1}>{info.name}</Text>
@@ -291,7 +293,80 @@ function Gauge({ score, theme }: { score: number; theme: Theme }) {
   );
 }
 
+/* ── IN SHORT: what a first look wants, in words: DiDo's verdict at the
+   live price, the plan's two prices, and the safety checks DiDo's band shows
+   on dido.surf (honeypot, mint, freeze, owner, tax). Missing is "?", never
+   "safe". Everything here is read from the engine's result and the holder
+   read the page already has: nothing is computed anew. */
+function InShort({ res, info, holders, theme }: { res: any; info: any; holders: any; theme: Theme }) {
+  const sec = holders && holders.base && holders.base.security;
+  if (!res && !sec) return null;
+  let head = '', body = '';
+  if (res) {
+    const h: 'st' | 'lt' = planOf(res, 'st') ? 'st' : 'lt';
+    const p = planOf(res, h);
+    const px = +info.price_usd || null;
+    const sig = signal({ score: res.score, price: px, st: planOf(res, 'st'), lt: planOf(res, 'lt'), native: !!res.native }, px, h);
+    const f = (v: number) => DD.fmtPrice(v);
+    const when = h === 'st' ? 'a trade of about a day' : 'a trade of a few weeks';
+    head = sig.word.charAt(0).toUpperCase() + sig.word.slice(1);
+    if (sig.k === 'go' && p) body = `The price sits in DiDo's buy zone (${f(p.lo)}–${f(p.hi)}) for ${when}. The plan sells at ${f(p.tp)}, ${Math.round((p.tp / (px || p.hi) - 1) * 100)}% above today's price.`;
+    else if (sig.word === 'wait for a dip' && p) body = `The price is ${sig.why.replace(' above zone', '')} above where DiDo would buy for ${when} (${f(p.lo)}–${f(p.hi)}). Wait for it to come down; the plan sells at ${f(p.tp)}.`;
+    else if (sig.word === 'past the sell level' && p) body = `The price is already past the plan's sell level (${f(p.tp)}). Buying now chases a move that has happened.`;
+    else if (sig.k === 'under' && p) body = `The price fell under DiDo's buy zone (${f(p.lo)}–${f(p.hi)}): the plan is out of date until the next read.`;
+    else if (sig.word === 'not a buy') body = `DiDo scores it ${res.score} of 100. Under 55 it is not a buy, whatever the chart looks like.`;
+    else if (sig.word === 'no setup') body = res.native ? 'Our own token: DiDo sets no trade plan for it.' : 'The price has no clear range to trade right now.';
+    else body = sig.why;
+  }
+  const items: [string, 'ok' | 'bad' | 'none', string][] = [];
+  if (sec) {
+    const tri = (v: any, ok: string, bad: string, what: string): [string, 'ok' | 'bad' | 'none', string] => v === true ? [ok, 'ok', what] : v === false ? [bad, 'bad', what] : [`${what} ?`, 'none', what];
+    items.push(sec.honeypot === 'yes' ? ['honeypot', 'bad', 'sell'] : sec.honeypot === 'no' ? ['sells ok', 'ok', 'sell'] : ['honeypot ?', 'none', 'sell']);
+    items.push(tri(sec.renounced_mint, 'mint off', 'can mint', 'mint'));
+    items.push(tri(sec.renounced_freeze, 'freeze off', 'can freeze', 'freeze'));
+    if (sec.owner_renounced != null) items.push(tri(sec.owner_renounced, 'renounced', 'owned', 'owner'));
+    const tax = [sec.buy_tax, sec.sell_tax].map((t: any) => (t == null || t === '') ? null : +t);
+    if (tax[0] != null || tax[1] != null) {
+      const m = Math.max(tax[0] || 0, tax[1] || 0), hi = m <= 1 ? m * 100 : m;
+      items.push([`tax ${hi.toFixed(hi % 1 ? 1 : 0)}%`, hi >= 10 ? 'bad' : 'ok', 'tax']);
+    }
+  }
+  const bad = items.filter(i => i[1] === 'bad').length;
+  return (
+    <View style={[st.card, { backgroundColor: theme.pane, borderColor: theme.glassLine, marginTop: 10 }]}>
+      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>IN SHORT</Text>
+      {!!head && <Text style={[st.shortHead, { color: theme.ink }]}>{head}</Text>}
+      {!!body && <Text style={[st.shortBody, { color: theme.mute }]}>{body}</Text>}
+      {items.length > 0 && (
+        <>
+          <View style={st.secRow}>
+            {items.map(([word, state]) => (
+              <View key={word} style={[st.secPill, { borderColor: state === 'bad' ? theme.ink : theme.glassLine, borderStyle: state === 'none' ? 'dashed' : 'solid' }]}>
+                <View style={[st.secDot, state === 'ok' ? { backgroundColor: theme.ink } : state === 'bad' ? { borderWidth: 1.5, borderColor: theme.ink } : { borderWidth: 1, borderColor: theme.faint, borderStyle: 'dashed' }]} />
+                <Text numberOfLines={1} style={[st.secTxt, { color: state === 'none' ? theme.faint : theme.ink, fontWeight: state === 'bad' ? '700' : '400' }]}>{word}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={[st.secNote, { color: theme.faint }]}>
+            {bad ? `${bad} check${bad > 1 ? 's' : ''} to read twice: ` : 'Safety checks: '}can you sell it, can more be minted, can your tokens be frozen, does it take a tax. A "?" means no data, never safe.
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+const MEANS: Record<string, string> = {
+  'trend 4h': 'the direction over the last days',
+  'trend 1h': 'the direction over the last hours',
+  rsi: 'momentum from 0 to 100: over 70 it ran hot, under 30 it was sold hard',
+  'ema cross': 'two moving averages crossing: the trend changing hands',
+  pattern: 'a shape the chart has drawn, which often comes before a move',
+  range: 'where the price sits between its recent low and high',
+};
+
 function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
+  const [explain, setExplain] = useState(false);
   const lines: [string, string][] = [
     ['trend 4h', res.trendLong + (res.trendLongDetail ? ` · ${res.trendLongDetail}` : '')],
     ['trend 1h', res.trendShort + (res.trendShortDetail ? ` · ${res.trendShortDetail}` : '')],
@@ -302,7 +377,14 @@ function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
   if (res.pctAboveChartLow != null) lines.push(['range', `+${res.pctAboveChartLow}% above low · ${res.pctBelowChartHigh}% below high`]);
   return (
     <View style={[st.card, { backgroundColor: theme.pane, borderColor: theme.glassLine }]}>
-      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>SIGNAL SCORE</Text>
+      <View style={st.capRow}>
+        <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>SIGNAL SCORE</Text>
+        <Pressable hitSlop={10} onPress={() => { Haptics.selectionAsync().catch(() => {}); setExplain(!explain); }}
+          style={[st.explain, { borderColor: explain ? theme.ink : theme.glassLine }]}>
+          <Text style={[st.explainTxt, { color: theme.ink, fontFamily: theme.mono }]}>{explain ? 'HIDE' : '? WHAT IS THIS'}</Text>
+        </Pressable>
+      </View>
+      {explain && <Text style={[st.thesis, { color: theme.mute }]}>DiDo reads the chart and gives it a score from 0 to 100. From 55 up it can be a buy; the plan below says at what price.</Text>}
       <View style={st.scoreRow}>
         <Gauge score={res.score} theme={theme} />
         <View style={{ flex: 1, gap: 6 }}>
@@ -320,7 +402,10 @@ function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
       {lines.map(([k, v]) => (
         <View key={k} style={[st.kv, { borderColor: theme.line }]}>
           <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>{k}</Text>
-          <Text style={[st.v, { color: theme.ink }]}>{v}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.v, { color: theme.ink }]}>{v}</Text>
+            {explain && !!MEANS[k] && <Text style={[st.mean, { color: theme.faint }]}>{MEANS[k]}</Text>}
+          </View>
         </View>
       ))}
     </View>
@@ -341,8 +426,8 @@ function Plans({ res, info, theme }: { res: any; info: any; theme: Theme }) {
         </View>
         {noSetup ? <Text style={[st.thesis, { color: theme.mute }]}>{noSetup}</Text> : (
           <>
-            <View style={st.planRow}><Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>entry</Text><Text style={[st.planV, { color: theme.ink, fontFamily: theme.mono }]}>{range(el, eh)}</Text></View>
-            <View style={st.planRow}><Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>exit</Text><Text style={[st.planV, { color: theme.ink, fontFamily: theme.mono }]}>{range(tl, th)}</Text></View>
+            <View style={st.planRow}><Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>buy at</Text><Text style={[st.planV, { color: theme.ink, fontFamily: theme.mono }]}>{range(el, eh)}</Text></View>
+            <View style={st.planRow}><Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>sell at</Text><Text style={[st.planV, { color: theme.ink, fontFamily: theme.mono }]}>{range(tl, th)}</Text></View>
             {up != null && up > 0 && <View style={st.planRow}><Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>upside</Text><Text style={[st.planV, { color: theme.ink, fontFamily: theme.mono }]}>+{up.toFixed(0)}%</Text></View>}
             {stretch && <Text style={[st.thesis, { color: theme.mute }]}>Upper target is a stretch: it reaches toward the chart high.</Text>}
           </>
@@ -419,6 +504,17 @@ const st = StyleSheet.create({
   hint: { textAlign: 'center', fontSize: 8.5, letterSpacing: 1.2, paddingTop: 6 },
   card: { marginHorizontal: 14, marginTop: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
   cap: { fontSize: 9.5, letterSpacing: 1.4 },
+  capRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  explain: { height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 9, justifyContent: 'center' },
+  explainTxt: { fontSize: 9.5, letterSpacing: 1 },
+  mean: { fontSize: 11.5, lineHeight: 15, marginTop: 2 },
+  shortHead: { fontSize: 20, fontWeight: '700', marginTop: 8 },
+  shortBody: { fontSize: 14, lineHeight: 20, marginTop: 4 },
+  secRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  secPill: { height: 28, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  secDot: { width: 7, height: 7, borderRadius: 4 },
+  secTxt: { fontSize: 12 },
+  secNote: { fontSize: 11, lineHeight: 15, marginTop: 8 },
   scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8, marginBottom: 8 },
   verdict: { fontSize: 17, fontWeight: '700' },
   thesis: { fontSize: 13, lineHeight: 18, marginTop: 4 },
