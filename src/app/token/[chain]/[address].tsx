@@ -213,7 +213,7 @@ export default function TokenScreen() {
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {info && (
           <>
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} /></Safe>
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} /></Safe>
             <Safe name="In short"><InShort res={res} info={info} holders={holders} theme={theme} /></Safe>
 
             <View style={st.price}>

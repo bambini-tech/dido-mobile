@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0] - 2026-12-07
+
+### Added
+- **Scan a wallet from the holder map**, as on dido.surf. Tap a bubble, then
+  "scan wallet": the wallet opens on its own screen with everything it holds
+  on every chain, its value and its open profit or loss against what it
+  paid, and the token you came from on top. Each holding opens its own scan.
+  Read only: the wallet is not added to your portfolio. Works from the map on
+  the token page and from the full-screen map.
+
+### Changed
+- The portfolio and the new wallet screen share one view of a wallet's
+  holdings.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
