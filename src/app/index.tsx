@@ -17,6 +17,7 @@ import { boardSignal, keyOf, quotes, readBoard, readCalled, signal, type Board, 
 import { useWatch } from '../state/watch';
 import { useRecent } from '../state/recent';
 import { loadBook, readBook, bookState, useBook } from '../state/book';
+import { IS_SEEKER } from '../state/device';
 import { TokenLogo } from '../ui/bits';
 import { Garden } from '../ui/Garden';
 import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } from '../ui/field';
@@ -86,6 +87,7 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.ink} colors={[theme.contrastInk]} progressBackgroundColor={theme.contrastBg} />}
       >
         <Band />
+        <Safe name="Welcome"><Welcome /></Safe>
         <Safe name="The portfolio"><Wallet /></Safe>
         <Safe name="Trending"><Trending board={board} called={called} q={q} /></Safe>
         <Safe name="The field">
@@ -98,6 +100,8 @@ export default function Home() {
         </Text>
         <Text style={[st.foot, { marginTop: 6 }]}>MARKET DATA BY COINGECKO</Text>
       </ScrollView>
+      {/* the clock and battery stay readable over what scrolls under them */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: theme.bg, opacity: 0.88 }} />
     </View>
   );
 }
@@ -115,6 +119,30 @@ function Band() {
         <View style={st.go}><Text style={st.goTxt}>GO</Text></View>
       </Pressable>
     </View>
+  );
+}
+
+/* ── the first open: what DiDo is and what to tap, once, in plain words ── */
+const WELCOME_KEY = 'dido.welcome.v1';
+function Welcome() {
+  const [show, setShow] = useState(false);
+  useEffect(() => { AsyncStorage.getItem(WELCOME_KEY).then(v => { if (!v) setShow(true); }).catch(() => {}); }, []);
+  if (!show) return null;
+  const done = () => { tap(); setShow(false); AsyncStorage.setItem(WELCOME_KEY, '1').catch(() => {}); };
+  const steps: [string, string][] = [
+    ['◎', 'The field below: every few hours DiDo reads hundreds of new tokens. The bright bubbles are at a good entry right now.'],
+    ['↗', 'Tap any token for its live chart, its score, and the prices to buy and to take profit.'],
+    ['▣', IS_SEEKER ? 'PORTFOLIO: connect your Seed Vault to see everything you hold, on every chain.' : 'PORTFOLIO: connect your wallet, or follow any address, to see everything it holds.'],
+  ];
+  return (
+    <Glass solid radius={22} style={st.welcome}>
+      <Text style={st.welTitle}>{IS_SEEKER ? 'Welcome to DiDo on your Seeker' : 'Welcome to DiDo'}</Text>
+      <Text style={st.welLead}>Find tokens at a good entry, see why, and trade them from your wallet.</Text>
+      {steps.map(([i, t]) => (
+        <View key={i} style={st.welRow}><Text style={st.welIcon}>{i}</Text><Text style={st.welTxt}>{t}</Text></View>
+      ))}
+      <Pill small on label="Got it" onPress={done} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
+    </Glass>
   );
 }
 
@@ -202,7 +230,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             ) : <Text style={st.msg}>Reading the field…</Text>}
           </View>
         ) : view === 'field' ? (
-          <Garden nodes={nodes} width={width} height={height} mode={mode} fit={fit}
+          <Garden nodes={nodes} width={width} height={height} mode={mode} fit={fit} padTop={44}
             onPeek={(n, at) => setPeek(n && at ? { n, at } : null)} onOpen={n => open(n.chain, n.address)} />
         ) : (
           <Cards rows={rows} q={q} />
@@ -225,9 +253,10 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
           <Pressable style={st.help} onPress={() => setHelp(false)}>
             <Glass solid style={{ padding: 16 }} radius={20}>
               <Text style={st.helpTxt}>
-                Every token the board read this round. The lit ones are its picks: bigger with more liquidity, higher the more room
-                to their sell level. A ring means it sits in its buy zone; the arc of light is how much of the planned move is still ahead.
-                The faint ones were let go. Pinch to zoom, tap a bubble for its card, double-tap it to scan it. ⤢ Full opens the field on the whole screen.
+                Every few hours DiDo reads hundreds of fresh tokens. The bright glass bubbles are its picks: tokens at a good entry
+                right now, bigger with more liquidity, higher with more room to grow. The ring of light shows how much of the planned move
+                is still ahead. The small bubbles were read and passed over. Tap a bubble for its card, double-tap to open its full scan,
+                pinch to zoom, ⤢ Full for the whole screen.
               </Text>
             </Glass>
           </Pressable>
@@ -267,12 +296,24 @@ function Cards({ rows, q }: { rows: BoardRow[]; q: Map<string, Quote> }) {
               <View style={st.sigRow}>
                 <View style={[st.sigDot, { opacity: sig.k === 'go' ? 1 : sig.k === 'wait' ? 0.55 : 0.3 }]} />
                 <Text style={st.sigWord}>{sig.word}</Text>
-                {!!sig.why && <Text style={st.sigWhy} numberOfLines={1}>{sig.why}</Text>}
+                {/* the score is the big figure already: not twice */}
+                {!!sig.why && <Text style={st.sigWhy} numberOfLines={1}>{String(sig.why).replace(/\s*·\s*score \d+\s*$/, '')}</Text>}
               </View>
+              {/* three figures with their names, none cut off: one line cut
+                  the live price, the one a first look wants */}
               {r.entry && r.target && (
-                <Text style={st.range} numberOfLines={1}>
-                  zone {DD.fmtPrice(r.entry[0])}–{DD.fmtPrice(r.entry[1])} · sell {DD.fmtPrice(r.target[0])}{qq ? ` · now ${DD.fmtPrice(qq.px)}` : ''}
-                </Text>
+                <View style={st.figs}>
+                  {([
+                    ['buy zone', `${DD.fmtPrice(r.entry[0])}–${DD.fmtPrice(r.entry[1])}`, 1.7],
+                    ['sell at', DD.fmtPrice(r.target[0]), 1],
+                    ['now', qq ? DD.fmtPrice(qq.px) : '…', 1],
+                  ] as [string, string, number][]).map(([k, v, f]) => (
+                    <View key={k} style={{ flex: f, minWidth: 0 }}>
+                      <Text style={st.figV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v}</Text>
+                      <Text style={st.figK}>{k}</Text>
+                    </View>
+                  ))}
+                </View>
               )}
             </Glass>
           </Pressable>
@@ -330,6 +371,12 @@ function Recent({ rows }: { rows: { chain: string; address: string; symbol: stri
 }
 
 const st = StyleSheet.create({
+  welcome: { marginHorizontal: 12, marginTop: 10, padding: 16, gap: 10 },
+  welTitle: { color: theme.ink, fontSize: 18, fontWeight: '700' },
+  welLead: { color: theme.ink, fontSize: 13.5, lineHeight: 19, opacity: 0.85 },
+  welRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  welIcon: { color: theme.ink, fontSize: 15, width: 18, textAlign: 'center', marginTop: 1 },
+  welTxt: { color: theme.mute, fontSize: 13, lineHeight: 18, flex: 1 },
   wal: { marginHorizontal: 12, marginTop: 10, height: 46, borderRadius: 23, backgroundColor: theme.pane, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 },
   walIcon: { width: 18, height: 13, borderRadius: 3, borderWidth: 1.4, borderColor: theme.ink, alignItems: 'flex-end', justifyContent: 'center' },
   walFlap: { width: 6, height: 5, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, borderWidth: 1.2, borderRightWidth: 0, borderColor: theme.ink, marginRight: -1.4 },
@@ -371,7 +418,9 @@ const st = StyleSheet.create({
   sigDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: theme.ink },
   sigWord: { color: theme.ink, fontSize: 13, fontWeight: '600' },
   sigWhy: { color: theme.mute, fontSize: 12, flexShrink: 1 },
-  range: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, marginTop: 6 },
+  figs: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  figV: { color: theme.ink, fontFamily: theme.mono, fontSize: 12 },
+  figK: { color: theme.faint, fontFamily: theme.mono, fontSize: 9.5, letterSpacing: 0.6, marginTop: 1, textTransform: 'uppercase' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, justifyContent: 'center' },
   watch: { minHeight: 52, borderRadius: 26, backgroundColor: theme.pane, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 16, gap: 9, maxWidth: '100%' },
   watchWord: { color: theme.mute, fontSize: 11.5, flexShrink: 1 },

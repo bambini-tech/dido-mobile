@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import type { Trade } from '../trade';
 import { Chip } from './bits';
 import { inkA, type Theme } from './theme';
+import { WALLET_APPS, WALLET_WORDS, getWalletApp, isNoWallet } from '../state/device';
 
 /* Numbers, display only (DiDo's sheet.js helpers). */
 function units(base: string, decimals: number) {
@@ -67,6 +68,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
   const insets = useSafeAreaInsets();
   const [typed, setTyped] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
+  const [noWallet, setNoWallet] = useState(false);
   const open = st.stage !== 'closed' && !st.minimized;
   const busy = ['checking', 'signing', 'submitting', 'landing'].includes(st.stage);
   const t = st.token;
@@ -89,7 +91,8 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
       await trade.WALLET.connectSolana(trade.mwaName);
     } catch (e: any) {
       trade.flow.touch();
-      if (e && e.code !== 'rejected') toast(trade, String(e.message || 'The wallet did not connect'));
+      if (isNoWallet(e)) setNoWallet(true);
+      else if (e && e.code !== 'rejected') toast(trade, String(e.message || 'The wallet did not connect'));
     } finally { setConnecting(null); }
   };
 
@@ -97,8 +100,14 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
   if (st.stage === 'connect') {
     body = kind === 'solana' ? (
       <View style={st_.gap}>
-        <Text style={[st_.lead, { color: ink }]}>Connect a Solana wallet to trade ${t.symbol}. On a Seeker that is the Seed Vault; any wallet app with Mobile Wallet Adapter works.</Text>
-        <Primary theme={theme} label={connecting ? 'Open your wallet app…' : 'Connect wallet'} disabled={!!connecting} onPress={connect} />
+        <Text style={[st_.lead, { color: ink }]}>Connect a Solana wallet to trade ${t.symbol}. {WALLET_WORDS.hint}</Text>
+        <Primary theme={theme} label={connecting ? 'Open your wallet app…' : WALLET_WORDS.connect} disabled={!!connecting} onPress={connect} />
+        {noWallet && <Text style={[st_.lead, { color: theme.mute }]}>No Solana wallet app on this phone yet. Get one, set it up, then tap Connect wallet again.</Text>}
+        {noWallet && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {WALLET_APPS.map(w => <Primary key={w.pkg} theme={theme} label={`Get ${w.name}`} onPress={() => getWalletApp(w.pkg)} />)}
+          </View>
+        )}
       </View>
     ) : (
       <Text style={[st_.lead, { color: ink }]}>${t.symbol} trades on {st.chain ? st.chain.name : 'an EVM network'}: EVM wallets on the phone come with WalletConnect in the next build. Solana tokens trade now.</Text>

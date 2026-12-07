@@ -11,6 +11,7 @@ import { router } from 'expo-router';
 import { DD } from '../engine';
 import { addWallet, bookState, forget, loadBook, readBook, setTrust, useBook, type Row, type Scan } from '../state/book';
 import { useTrade, useWallet } from '../trade/useTrade';
+import { IS_SEEKER, WALLET_APPS, WALLET_WORDS, getWalletApp, isNoWallet } from '../state/device';
 import { ChainTag, TokenLogo } from '../ui/bits';
 import { openToken, tapFeel } from '../ui/field';
 import { Glass, Label, Pill } from '../ui/glass';
@@ -43,6 +44,7 @@ export default function Portfolio() {
   const [bad, setBad] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [showUnasked, setShowUnasked] = useState(false);
+  const [noWallet, setNoWallet] = useState(false);
 
   // the last read at once, then a new one when it is older than two minutes (DiDo's WAL_CACHE_MS)
   useEffect(() => { loadBook().then(() => { const s = bookState().scan; if (!s || Date.now() - s.at > 120000) readBook(false); }); }, []);
@@ -53,7 +55,10 @@ export default function Portfolio() {
     if (!trade) return;
     tapFeel(); setConnecting(true); setBad('');
     try { await trade.WALLET.connectSolana(trade.mwaName); }
-    catch (e: any) { if (!e || e.code !== 'rejected') setBad(String((e && e.message) || 'The wallet did not connect.')); }
+    catch (e: any) {
+      if (isNoWallet(e)) setNoWallet(true);
+      else if (!e || (e.code !== 'rejected' && e.code !== 4001)) setBad(String((e && e.message) || 'The wallet did not connect.'));
+    }
     finally { setConnecting(false); }
   };
   const submit = async (v: string) => {
@@ -84,11 +89,20 @@ export default function Portfolio() {
 
         {(!has || adding) && (
           <Glass solid radius={22} style={{ padding: 18, gap: 12 }}>
-            {!has && <Text style={st.lead}>Your portfolio, as on dido.surf: every chain at once, its value, the profit and loss against what you paid, and every holding one tap from its scan.</Text>}
+            {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
             {(!b.sol) && (
               <Pressable disabled={!trade || connecting} onPress={connect} style={({ pressed }) => [st.primary, { opacity: !trade ? 0.4 : pressed ? 0.8 : 1 }]}>
-                {connecting ? <ActivityIndicator color={theme.contrastInk} /> : <Text style={st.primaryTxt}>CONNECT SEEKER WALLET</Text>}
+                {connecting ? <ActivityIndicator color={theme.contrastInk} /> : <Text style={st.primaryTxt}>{WALLET_WORDS.connect.toUpperCase()}</Text>}
               </Pressable>
+            )}
+            {!b.sol && !noWallet && <Text style={st.small}>{WALLET_WORDS.hint}</Text>}
+            {!b.sol && noWallet && (
+              <View style={{ gap: 8 }}>
+                <Text style={st.lead}>No Solana wallet app on this phone yet. Get one, then connect, or follow your address below.</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {WALLET_APPS.map(w => <Pill key={w.pkg} small label={`Get ${w.name}`} onPress={() => { tapFeel(); getWalletApp(w.pkg); }} />)}
+                </View>
+              </View>
             )}
             <Label>OR FOLLOW AN ADDRESS (EVM OR SOLANA)</Label>
             <View style={st.inputRow}>
@@ -144,7 +158,8 @@ function Book({ s, chain, setChain, busy, err, showUnasked, setShowUnasked }: {
             <PL pct={s.pnl.pct} usdv={s.pnl.usd} size={14} />
             <Text style={st.small}>open PnL on {s.pnl.n} of {s.pnl.of} holdings, against {usd(s.pnl.basis)} paid</Text>
           </View>
-        ) : !chain && s.pnlPending ? <Text style={st.small}>reading what you paid…</Text> : null}
+        ) : !chain && s.pnlPending ? <Text style={st.small}>reading what you paid…</Text>
+          : !chain ? <Text style={st.small}>no cost basis found for these holdings (received, not bought)</Text> : null}
         {/* where the value sits: the top holdings as one bar, by opacity */}
         {total > 0 && (
           <View style={st.alloc}>

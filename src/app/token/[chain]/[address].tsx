@@ -62,6 +62,7 @@ export default function TokenScreen() {
   const [read, setRead] = useState<Read | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState('finding the pool');
+  const [dockH, setDockH] = useState(0);
   const [tint, setTint] = useState<[string, string?] | null>(null);
   const [tf, setTf] = useState<Timeframe>('1h');
   const [extra, setExtra] = useState<Partial<Record<Timeframe, Frame | null>>>({});
@@ -196,7 +197,9 @@ export default function TokenScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (canTrade ? 110 : 40) }}>
+      {/* the page ends above the Buy / Sell dock, measured: a fixed gap left
+          the pool's last lines under it on a phone with a button bar */}
+      <ScrollView contentContainerStyle={{ paddingBottom: canTrade ? Math.max(dockH, insets.bottom + 110) + 16 : insets.bottom + 40 }}>
         {err && (
           <Glass solid style={st.errBox} radius={20}>
             <Text style={[st.errTitle, { color: theme.ink }]}>This token did not load.</Text>
@@ -238,16 +241,15 @@ export default function TokenScreen() {
             </Glass>
             </Safe>
 
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={420} /></Safe>
-
             {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
             {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} /></Safe>
             <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
           </>
         )}
       </ScrollView>
       {canTrade && (
-        <View style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.band, borderColor: theme.glassLine }]}>
+        <View onLayout={e => setDockH(Math.ceil(e.nativeEvent.layout.height))} style={[st.dock, { paddingBottom: insets.bottom + 10, backgroundColor: theme.band, borderColor: theme.glassLine }]}>
           {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
           <View style={st.dockRow}>
             <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
@@ -307,7 +309,9 @@ function ScoreCard({ res, theme }: { res: any; theme: Theme }) {
               <Text style={[st.badgeText, { color: theme.ink, fontFamily: theme.mono }]}>{res.nativeBadge}</Text>
             </View>
           ) : null}
-          <Text style={[st.thesis, { color: theme.mute }]}>{res.thesis}</Text>
+          {/* the thesis, when it says more than the verdict above it */}
+          {!!res.thesis && String(res.thesis).trim().toLowerCase() !== String(DD.scoreLabel(res.score)).trim().toLowerCase() &&
+            <Text style={[st.thesis, { color: theme.mute }]}>{res.thesis}</Text>}
         </View>
       </View>
       {lines.map(([k, v]) => (
@@ -356,7 +360,9 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
   const total = (info.buys_24h || 0) + (info.sells_24h || 0);
   const cells: [string, string][] = [
     ['mcap', DD.fmtLarge(info.market_cap || info.fdv)],
-    ['liquidity', DD.fmtLiquidity(info)],
+    // "$58.0K USDC · $128K pool": the real liquidity in the tile, the whole pool under it
+    (() => { const parts = String(DD.fmtLiquidity(info) || '—').split(' · ');
+      return parts.length > 1 ? [`liquidity\n${parts[1].replace(/\s*pool$/, '')} pool`, parts[0]] : ['liquidity', parts[0]]; })() as [string, string],
     ['vol 24h', !(+info.volume_24h > 0) && info.priced_via ? 'n/a' : DD.fmtLarge(info.volume_24h)],
     ['buy share 24h', total > 0 ? `${Math.round(info.buys_24h / total * 100)}%` : '—'],
     ['age', info.age_label || (info.age_days != null ? `${Math.round(info.age_days)}d` : '—')],
@@ -369,7 +375,7 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
         {cells.map(([k, v]) => (
           <View key={k} style={st.cell}>
             <Text style={[st.cellV, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{v}</Text>
-            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]}>{k}</Text>
+            <Text style={[st.k, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={2}>{k}</Text>
           </View>
         ))}
       </View>

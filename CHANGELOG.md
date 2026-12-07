@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.6.1] - 2026-12-07
+
+### Fixed
+- Android's back button and back gesture go back a screen again. They used to
+  close the app from any screen.
+- A token's page scrolls again past the chart: the score, the trade plan and
+  the pool were out of reach on Android.
+- The pool's liquidity reads at full size: the real liquidity in the tile,
+  the whole pool under it.
+- The end of a token's page no longer hides under the Buy and Sell buttons.
+- The chart's price axis is as wide as the token's price needs: a sub-cent
+  price was cut at the screen's edge, and an axis price no longer sits on top
+  of the live price's label.
+- The score says its verdict once.
+- The clock and battery stay readable when the home scrolls under them.
+- A token whose ticker starts with "$" no longer shows it twice.
+- The field's top pick no longer covers the line counting the picks.
+- A portfolio whose holdings were all received, not bought, says there is no
+  cost basis instead of reading on.
+
+### Added
+- A welcome on the first open: what DiDo is, what the field shows and what to
+  tap, in three lines, on a Seeker in the Seeker's words.
+- Search shows what to type and offers what is trending and what you opened
+  lately, one tap away, and has its own GO button.
+
+### Changed
+- A token's page answers first: the score and the trade plan come right
+  after the chart, then who holds it.
+- Who holds it, drawn by the app: the top wallets as bubbles (ringed when in
+  a group that moves together), the top ten's share, the largest wallet, the
+  share held in groups, the groups and a note on holder quality. The full
+  wallet map opens on a tap.
+- Plainer words on the field and its cards: "4 picks of 721 tokens read",
+  "the plan aims for +76%".
+- Each pick card names its three prices, buy zone, sell at and now, in full,
+  and no longer says its score twice.
+- The portfolio says what it shows in plain words.
+- Seeker first, any Android phone welcome. On a Seeker the wallet button reads
+  "Connect Seed Vault", the phone's own wallet. On other phones it reads
+  "Connect wallet" and works with Phantom, Solflare or any Solana wallet app;
+  a phone with none gets a one-tap way to install one.
+- The picks are larger on a phone's screen, easier to find and to tap.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
