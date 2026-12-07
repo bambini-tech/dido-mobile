@@ -1,9 +1,8 @@
 /* A window's full-screen control: one button, one place, everywhere.
  *
- * The design rule (owner, 2026-12-07: "the full screen button for the
- * discovery view on the main homepage, the cluster scan & the chart should
- * be at the same position ... usually those buttons are in the top right
- * corner of a window ... we should make it a standard design choice"):
+ * The design rule (decided 2026-12-07): every full-screen button sits in the
+ * same place, the top-right corner of its window, as on a desktop window, so
+ * the app reads as one system:
  *
  *   - Every window that opens full screen (the home's field, the holder map,
  *     the chart) has this button in its top-right corner, WIN.inset from the
