@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.2] - 2026-12-07
+
+### Fixed
+- Android leaves the app's storage out of device backups, so the sign-in
+  session for your DiDo records stays on the phone.
+
+### Added
+- A security policy (`SECURITY.md`): how to report a problem privately, and
+  what the app promises: no key in the app, every transaction checked before
+  your wallet is asked, the holder map locked to its own page.
+- Checks on every change: a secret scan, a locked install, a dependency
+  audit, the typecheck and the tests, with a read-only token and no secrets.
+  Weekly dependency updates, grouped for review.
+- Releases follow the version: a new version on `main` is tagged and
+  published with its notes from this changelog.
+
 ## [0.6.1] - 2026-12-07
 
 ### Fixed

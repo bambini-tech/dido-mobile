@@ -1,0 +1,50 @@
+name: release
+
+# Bump the version on main and a tag plus a GitHub Release follow, with the
+# notes from that version's CHANGELOG.md section. The version lives in
+# package.json and app.json (expo.version) and both must agree
+# (scripts/release-notes.mjs). A version that already has its tag is skipped,
+# so re-running is always safe. The APK is attached by a maintainer: CI holds
+# no signing key and no checkout of the DigitalDon monorepo the build needs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - app.json
+      - CHANGELOG.md
+  workflow_dispatch:
+
+# Only this workflow writes, only on main, and only tags and releases.
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Tag and release the version if it has no tag yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(node scripts/release-notes.mjs --version)"
+          if gh release view "v$V" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then
+            echo "v$V is already released."
+            exit 0
+          fi
+          node scripts/release-notes.mjs > notes.md
+          gh release create "v$V" --target "$GITHUB_SHA" --title "DiDo Mobile $V" --notes-file notes.md
+          echo "Released v$V."

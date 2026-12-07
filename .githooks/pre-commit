@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the secret scan on what is about to be committed.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+exec node scripts/scan-secrets.mjs --staged

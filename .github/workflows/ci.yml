@@ -1,0 +1,48 @@
+name: ci
+
+# Pull requests and main. The workflow token can only read the repository:
+# no job here writes, comments, publishes or deploys, and none needs secrets,
+# so a pull request from a fork gets nothing worth stealing.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Secret scan
+        run: node scripts/scan-secrets.mjs
+
+      - name: Install (exact lockfile, no install scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Audit dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The trade tests need the engine from the DigitalDon monorepo, which CI
+      # does not check out: they report as skipped here. The repository's own
+      # rules (no key, no generated file, the engine pin, Android hardening,
+      # the secret scan itself) run on every change.
+      - name: Test
+        run: npm test

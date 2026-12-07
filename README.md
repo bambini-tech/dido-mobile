@@ -96,6 +96,19 @@ cd android && ./gradlew assembleRelease
 
 `engine.lock` pins the DigitalDon commit and engine version the app ships.
 
+## Security and releases
+
+- [`SECURITY.md`](SECURITY.md): how to report a vulnerability privately, and
+  how the app keeps keys off the phone and checks every transaction before
+  your wallet sees it.
+- CI runs on every pull request with a read-only token and no secrets: a
+  secret scan, a locked install without install scripts, a dependency audit,
+  the typecheck and the tests.
+- Releases are made by CI: a new version on `main` gets its `vX.Y.Z` tag and
+  a GitHub release with that version's notes from [`CHANGELOG.md`](CHANGELOG.md).
+- Contributors turn on the same secret scan before every commit with
+  `git config core.hooksPath .githooks`.
+
 ## License
 
 MIT

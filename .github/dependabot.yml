@@ -1,0 +1,48 @@
+# Dependency updates and vulnerability fixes.
+# Weekly during the hackathon, grouped into one pull request per ecosystem, so
+# updates get reviewed instead of ignored. Security fixes for known
+# vulnerabilities come separately and are not held to this schedule.
+#
+# Expo pins React Native and its native modules to one SDK; a major version of
+# any of them is an SDK upgrade, done with `npx expo install --fix` and tested
+# on a phone, never a weekly bump.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@react-native*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@shopify/react-native-skia"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns: ["*"]
