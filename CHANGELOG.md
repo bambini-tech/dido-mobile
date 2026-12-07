@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- The picks are drawn as DiDo draws them: glass spheres lit from the top
+  left, a contact shadow, the grain of their holders inside (lumpier the more
+  the top ten hold), and round each one a ring of light, the share of the
+  planned move still ahead, drawing itself in to a glowing head. Solid in the
+  buy zone, dotted while waiting for a dip, dashed at support.
+- Under each pick a capsule with its name and the plan's upside, kept at
+  reading size at any zoom; its state ("in the buy zone") fades in as you
+  come close.
+
+### Changed
+- The field moves: every bubble drifts slowly and the picks breathe, and a
+  fresh field rises into place. Close up the drift holds nearly still.
+- Screens out of sight stop drawing (the water, the field), so the screen in
+  front gets every frame.
+- Two picks never overlap: their rings and capsules keep apart.
+
 ## [0.5.1] - 2026-12-07
 
 ### Fixed

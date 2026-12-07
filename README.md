@@ -50,7 +50,8 @@ repository is new work, started on 5 December 2026. Built so far (see
 `CHANGELOG.md` for each build):
 
 - The native Android app: the home (trending, the garden field of the entry
-  board's tokens, the watchlist and its verdicts, opened lately), search, the
+  board's tokens drawn as glass with its ring of light and full screen to fly
+  through, the watchlist and its verdicts, opened lately), search, the
   token screen with its chart and gestures, the score, zones, trade plan and
   pool, the wallet cluster map, haptics, and DiDo's look drawn on the GPU.
 - Mobile Wallet Adapter (Seed Vault) connect and signing, and the trade sheet

@@ -6,7 +6,8 @@
  * field, never on text, a control or data). A faint dot grid lies over it. */
 import React, { useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Blur, Canvas, Fill, Group, Points, Shader, Skia, useClock, vec } from '@shopify/react-native-skia';
+import { Blur, Canvas, Fill, Group, Points, Shader, Skia, vec } from '@shopify/react-native-skia';
+import { useLiveClock } from './clock';
 import { useDerivedValue } from 'react-native-reanimated';
 import { WATER } from './theme';
 
@@ -40,7 +41,7 @@ export function Water({ tint }: { tint?: [string, string?] | null }) {
   const { width, height } = useWindowDimensions();
   const w = Math.max(1, Math.round(width * SMALL)), h = Math.max(1, Math.round(height * SMALL));
   const fx = waterEffect();
-  const clock = useClock();
+  const clock = useLiveClock();
   const t0 = useMemo(() => Math.random() * 10, []);
   const ok = !!tint && /^#[0-9a-f]{6}$/i.test(tint[0] || '');
   const c1 = ok ? lift(rgb(tint![0]!)) : WATER.rgb;
