@@ -97,3 +97,32 @@ that release.
 DiDo's: monochrome ink, emphasis by opacity, with DiDo's documented
 exceptions only (token ground, mint/coral candles and PnL figures, wallet
 logos). Every new style gets a name of its own.
+
+## Windows: one layout, the same everywhere
+
+Decided 2026-12-07 by the owner: "the full screen button for the discovery
+view on the main homepage, the cluster scan & the chart should be at the
+same position ... usually those buttons are in the top right corner of a
+window ... we should make it a standard design choice so our rules and
+decisions repeat and communicate a clean system with premium UI".
+
+- A window is a glass card with something you can move inside it: today the
+  home's field, the holder map and the chart. Each one that opens full
+  screen has `FullButton` (`src/ui/Window.tsx`) in its **top-right corner**,
+  `WIN.inset` from the top and the right, `WIN.btn` square. Nothing else
+  goes in that corner.
+- The window's title row (its name, timeframes, counts) is centred on that
+  button's row and stops short of it (`paddingRight: WIN.btn + WIN.inset`
+  and a bit).
+- Full screen, the same button is in the same corner of the screen, under
+  the status bar (`top={insets.top + WIN.inset}`), with its corners pointing
+  in, and it closes the view. Android's back closes it too. No "Close" pill
+  anywhere else.
+- The button is drawn, never a word or an emoji. A new window that goes full
+  screen uses `FullButton`; a new kind of corner control is a new decision,
+  written here.
+- Moving things inside a window follows the chart's grammar where it
+  applies: one finger moves, two fingers zoom, a long press reads, a
+  double tap resets. In the scrolling token page, one finger up or down
+  always scrolls the page; full screen, one finger moves the content any
+  way.

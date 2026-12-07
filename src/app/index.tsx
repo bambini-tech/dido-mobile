@@ -22,6 +22,7 @@ import { TokenLogo } from '../ui/bits';
 import { Garden } from '../ui/Garden';
 import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } from '../ui/field';
 import { Glass, Label, Mark, Pill } from '../ui/glass';
+import { FullButton, WIN } from '../ui/Window';
 import { Safe } from '../ui/Safe';
 import { Water } from '../ui/Water';
 import { theme } from '../ui/theme';
@@ -237,7 +238,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
         )}
         {board && view === 'field' && (
           <View pointerEvents="none" style={st.stageHead}>
-            <Text style={st.stageMeta}>{counts}</Text>
+            <Text style={st.stageMeta} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{counts}</Text>
           </View>
         )}
         {empty && (
@@ -248,6 +249,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             </Glass>
           </View>
         )}
+        {board && view === 'field' && <FullButton onPress={() => { setPeek(null); router.push('/field'); }} />}
         {peek && view === 'field' && <Peek peek={peek} q={q} width={width} height={height} close={() => setPeek(null)} />}
         {help && (
           <Pressable style={st.help} onPress={() => setHelp(false)}>
@@ -256,7 +258,7 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
                 Every few hours DiDo reads hundreds of fresh tokens. The bright glass bubbles are its picks: tokens at a good entry
                 right now, bigger with more liquidity, higher with more room to grow. The ring of light shows how much of the planned move
                 is still ahead. The small bubbles were read and passed over. Tap a bubble for its card, double-tap to open its full scan,
-                pinch to zoom, ⤢ Full for the whole screen.
+                pinch to zoom; the button in the corner opens it on the whole screen.
               </Text>
             </Glass>
           </Pressable>
@@ -267,7 +269,6 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             <Pill small on={view === 'cards'} label="Cards" onPress={() => pickView('cards')} />
             {view === 'field' && <Pill small label={mode === 'all' ? 'All' : 'Picks'} onPress={() => { tap(); setPeek(null); setMode(mode === 'all' ? 'board' : 'all'); }} />}
             {view === 'field' && <Pill small label="○" onPress={() => { tap(); setPeek(null); setFit(f => f + 1); }} />}
-            {view === 'field' && board && <Pill small label="⤢ Full" onPress={() => { tap(); setPeek(null); router.push('/field'); }} />}
             <Pill small label="?" on={help} onPress={() => { tap(); setHelp(!help); }} />
           </Glass>
         </View>
@@ -402,7 +403,8 @@ const st = StyleSheet.create({
   emptyBox: { paddingHorizontal: 18, paddingVertical: 14, alignItems: 'center', gap: 6, maxWidth: 320 },
   emptyTitle: { color: theme.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   emptyWork: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, textAlign: 'center', lineHeight: 16 },
-  stageHead: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
+  // centred on the full-screen button's row, clear of it (ui/Window.tsx)
+  stageHead: { position: 'absolute', top: WIN.inset, height: WIN.btn, left: WIN.btn + WIN.inset * 2, right: WIN.btn + WIN.inset * 2, alignItems: 'center', justifyContent: 'center' },
   stageMeta: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase' },
   pillBar: { position: 'absolute', bottom: 12, left: 0, right: 0, alignItems: 'center' },
   pillGlass: { flexDirection: 'row', gap: 4, padding: 4 },

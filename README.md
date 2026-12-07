@@ -52,10 +52,11 @@ repository is new work, started on 5 December 2026. Built so far (see
 - The native Android app: the home (trending, the garden field of the entry
   board's tokens drawn as glass with its ring of light and full screen to fly
   through, the watchlist and its verdicts, opened lately), search, the
-  token screen (the live wallet cluster map on top, an "In short" verdict
-  with the safety checks in plain words, then the chart and its gestures,
-  the score with what each line means, zones, trade plan and pool), haptics,
-  and DiDo's look drawn on the GPU.
+  token screen (the live wallet cluster map on top, any holder's wallet
+  scanned from it, an "In short" verdict with the safety checks in plain
+  words, then the chart, which pans, zooms and stretches its prices like
+  CoinGecko's and goes full screen, the score with what each line means,
+  zones, trade plan and pool), haptics, and DiDo's look drawn on the GPU.
 - The portfolio: the Seeker's wallet or any EVM / Solana address, every
   chain's holdings, value and open PnL, as DiDo shows it.
 - Mobile Wallet Adapter (Seed Vault) connect and signing, and the trade sheet

@@ -9,10 +9,27 @@
   paid, and the token you came from on top. Each holding opens its own scan.
   Read only: the wallet is not added to your portfolio. Works from the map on
   the token page and from the full-screen map.
+- **The chart moves like CoinGecko's and DEX Screener's**: drag the prices
+  on the right up to stretch them or down to squeeze them; double-tap them,
+  or tap AUTO, to fit them again. Swipe through time and pinch to zoom as
+  before.
+- **The chart full screen**: the button in its corner opens it on the whole
+  phone, where one finger moves it any way, time and prices together, and
+  the timeframes stay at hand.
 
 ### Changed
+- **One place for full screen.** The home's field, the holder map and the
+  chart each have the same button in their top-right corner; full screen,
+  the same button in the same corner closes it. The "Full" and "Close"
+  pills are gone.
 - The portfolio and the new wallet screen share one view of a wallet's
   holdings.
+- The volume bars stay a slim band on a tall chart.
+
+### Fixed
+- A token sent with its own "$" in the wallet views reads "$GAPPY", not
+  "$$GAPPY".
+- The field's count line stays on one line.
 
 ## [0.7.0] - 2026-12-07
 

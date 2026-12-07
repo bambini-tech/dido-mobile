@@ -15,6 +15,7 @@ import { router } from 'expo-router';
 import { BOT_API } from '../data/config';
 import { EVM_RE, SOL_RE } from '../state/book';
 import { Glass, Pill } from './glass';
+import { FullButton, WIN } from './Window';
 import { Water } from './Water';
 import { theme } from './theme';
 import { TokenLogo } from './bits';
@@ -248,17 +249,15 @@ export function HolderPane({ info, holders, height, token }: { info: any; holder
     ['largest wallet', pc(d.largest_wallet_pct)],
     ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders.full ? '0%' : '…'],
   ] : [];
-  const full = () => { Haptics.selectionAsync().catch(() => {}); setOpen(true); };
+  const full = () => setOpen(true);
   return (
     <>
       <Glass style={s.pane} radius={24}>
         <View style={s.head}>
           <Text style={s.title}>WHO HOLDS IT</Text>
           {line ? <Text style={s.state} numberOfLines={1}>{line}</Text> : <View style={{ flex: 1 }} />}
-          <Pressable onPress={full} hitSlop={10} style={({ pressed }) => [s.fullBtn, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={s.fullTxt}>⤢ FULL</Text>
-          </Pressable>
         </View>
+        <FullButton onPress={full} />
         <View style={{ height }}>
           <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />
         </View>
@@ -281,8 +280,8 @@ export function HolderPane({ info, holders, height, token }: { info: any; holder
           <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom }}>
             {open && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />}
           </View>
-          <View style={[s.bar, { top: insets.top + 8 }]}>
-            <Pill small label="Close" onPress={() => setOpen(false)} />
+          <FullButton open top={insets.top + WIN.inset} onPress={() => setOpen(false)} />
+          <View style={[s.bar, { top: insets.top + WIN.inset, height: WIN.btn, right: WIN.btn + WIN.inset * 2 }]}>
             <View style={s.barTok}>
               <TokenLogo uri={info.image_url || null} symbol={String(info.symbol || '?')} size={26} theme={theme} />
               <Text style={s.barTitle} numberOfLines={1}>${info.symbol} · holders</Text>
@@ -297,15 +296,14 @@ export function HolderPane({ info, holders, height, token }: { info: any; holder
 
 const s = StyleSheet.create({
   pane: { marginHorizontal: 12, marginTop: 8, paddingBottom: 14, overflow: 'hidden' },
-  fullBtn: { height: 26, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, paddingHorizontal: 10, justifyContent: 'center' },
-  fullTxt: { color: theme.ink, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.1 },
   facts: { flexDirection: 'row', marginHorizontal: 14, marginTop: 10, gap: 8 },
   fact: { flex: 1, borderRadius: 14, backgroundColor: theme.dot, paddingVertical: 10, paddingHorizontal: 10, gap: 2 },
   factV: { color: theme.ink, fontFamily: theme.mono, fontSize: 17, fontWeight: '700' },
   factK: { color: theme.mute, fontSize: 11, lineHeight: 14 },
   note: { color: theme.mute, fontSize: 12.5, lineHeight: 17, marginHorizontal: 14, marginTop: 10 },
   legend: { color: theme.faint, fontSize: 11, lineHeight: 15, marginHorizontal: 14, marginTop: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 },
+  // the title row is centred on the full-screen button (ui/Window.tsx)
+  head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: WIN.btn + WIN.inset + 8, marginTop: WIN.inset, height: WIN.btn, marginBottom: 4, gap: 10 },
   title: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
   state: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, flexShrink: 1, flex: 1, textAlign: 'right' },
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
