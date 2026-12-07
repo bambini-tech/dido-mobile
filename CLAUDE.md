@@ -45,6 +45,10 @@ it, so every session keeps it ready to review:
 - **`main` holds the work.** Each session's branch goes to `main` by a pull
   request with a full description (what and why, versions, changes, how it
   was verified, what needs the owner), so the history explains itself.
+  The description is technical: the release, the fixes and changes, how
+  they were verified. **Never quote the owner's chat messages in it**
+  (owner, 2026-12-07: it reads unprofessional); state the problem and the
+  goal in plain words instead.
 - **The README is the first thing a reviewer reads.** It says what the app
   is, how CoinGecko's API is its backbone (which reads, the Analyst key on
   DiDo's backend, never on the phone), what is new, and how to install and
