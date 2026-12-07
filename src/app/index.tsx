@@ -1,7 +1,8 @@
 /* Home: DiDo's home (dido/src/dido.js HOME) for a thumb. The band (mark,
  * name, search pill), the TRENDING strip (the bot's hot list and what the
  * groups called most), the stage (the garden field, or the board as cards),
- * ★ WATCHING with each token's verdict, OPENED LATELY, the footer. Every part
+ * ★ WATCHING with each token's verdict, OPENED LATELY (a strip that drags
+ * left and right, like TRENDING), the footer. Every part
  * sits in its own boundary, so one failing part shows its error and the rest
  * of the home stays. */
 import { Failed as FailedScreen } from '../ui/Safe';
@@ -358,15 +359,15 @@ function Recent({ rows }: { rows: { chain: string; address: string; symbol: stri
   return (
     <View style={{ marginTop: 22 }}>
       <Label style={{ marginBottom: 8 }}>Opened lately</Label>
-      <View style={st.wrap}>
-        {rows.slice(0, 12).map(r => (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
+        {rows.map(r => (
           <Pressable key={r.chain + r.address} onPress={() => { tap(); open(r.chain, r.address); }} style={({ pressed }) => [st.capsule, { opacity: pressed ? 0.75 : 1 }]}>
             <TokenLogo uri={r.image} symbol={r.symbol} size={22} theme={theme} />
             <Text style={st.capSym} numberOfLines={1}>${r.symbol}</Text>
-            <Text style={st.capChg}>{String(DD.chainTag(r.chain) || r.chain).toUpperCase()}</Text>
+            <Text style={st.capChg} numberOfLines={1}>{String(DD.chainTag(r.chain) || r.chain).toUpperCase()}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
     </View>
   );
 }

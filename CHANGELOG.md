@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1] - 2026-12-07
+
+### Changed
+- **Opened lately drags left and right**, like Trending: one row of
+  capsules instead of a block that grew with every token, and all 24
+  recent tokens are in reach instead of 12.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
