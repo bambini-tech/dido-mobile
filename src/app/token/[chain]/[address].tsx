@@ -362,7 +362,7 @@ function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
     ['mcap', DD.fmtLarge(info.market_cap || info.fdv)],
     // "$58.0K USDC · $128K pool": the real liquidity in the tile, the whole pool under it
     (() => { const parts = String(DD.fmtLiquidity(info) || '—').split(' · ');
-      return parts.length > 1 ? [`liquidity, of a ${parts[1].replace(/\s*pool$/, '')} pool`, parts[0]] : ['liquidity', parts[0]]; })() as [string, string],
+      return parts.length > 1 ? [`liquidity\n${parts[1].replace(/\s*pool$/, '')} pool`, parts[0]] : ['liquidity', parts[0]]; })() as [string, string],
     ['vol 24h', !(+info.volume_24h > 0) && info.priced_via ? 'n/a' : DD.fmtLarge(info.volume_24h)],
     ['buy share 24h', total > 0 ? `${Math.round(info.buys_24h / total * 100)}%` : '—'],
     ['age', info.age_label || (info.age_days != null ? `${Math.round(info.age_days)}d` : '—')],
