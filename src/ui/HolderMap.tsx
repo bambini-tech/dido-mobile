@@ -11,8 +11,11 @@ import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { BOT_API } from '../data/config';
+import { EVM_RE, SOL_RE } from '../state/book';
 import { Glass, Pill } from './glass';
+import { FullButton, WIN } from './Window';
 import { Water } from './Water';
 import { theme } from './theme';
 import { TokenLogo } from './bits';
@@ -112,7 +115,13 @@ const DRIVER = `(function () {
     var api = window.HM.api(), snap = mounted && api && api.snapshot ? api.snapshot() : null;
     var canvas = stage.querySelector('#holderMapCanvas');
     if (!canvas) return;
-    var hooks = { walletOk: function () { return false; } };
+    /* "scan wallet" on a bubble, as on dido.surf: the app opens its wallet
+       screen. Offered for the addresses the wallet scan reads (EVM, Solana),
+       as DiDo's walletOk does. */
+    var hooks = {
+      walletOk: function (a) { return /^0x[0-9a-fA-F]{40}$/.test(a || '') || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a || ''); },
+      onWallet: function (a) { post({ t: 'wallet', addr: String(a || '') }); }
+    };
     if (snap) { hooks.seed = snap.seed; hooks.view = snap.view; }
     window.HM.initHolderMap(canvas, data, info, hooks);
     mounted = true;
@@ -163,7 +172,7 @@ const DRIVER = `(function () {
   post({ t: 'ready' });
 })(); true;`;
 
-function MapView({ info, holders, interactive, onError }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void }) {
+function MapView({ info, holders, interactive, onError, onWallet }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void }) {
   const ref = useRef<any>(null);
   const [ready, setReady] = useState(false);
   const [held, setHeld] = useState(false);   // two fingers on the map: the page keeps still
@@ -175,6 +184,7 @@ function MapView({ info, holders, interactive, onError }: { info: any; holders: 
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') setReady(true);
     else if (m.t === 'hold') setHeld(!!m.on);
+    else if (m.t === 'wallet' && typeof m.addr === 'string' && (EVM_RE.test(m.addr) || SOL_RE.test(m.addr))) onWallet(m.addr);
     else if (m.t === 'error') onError(String(m.msg || 'the holder map failed'));
   };
   return (
@@ -221,8 +231,14 @@ function stateLine(h: Holders) {
    the holder-quality note; ⤢ opens the same map on the whole screen. */
 const pc = (v: any) => (typeof v === 'number' && isFinite(v) ? `${v >= 10 ? Math.round(v) : v.toFixed(1)}%` : '–');
 
-export function HolderPane({ info, holders, height }: { info: any; holders: Holders | null; height: number }) {
+export function HolderPane({ info, holders, height, token }: { info: any; holders: Holders | null; height: number; token?: { chain: string; address: string; symbol?: string } }) {
   const [open, setOpen] = useState(false);
+  /* a wallet scanned from the map: the full-screen map closes, the wallet screen opens over the token */
+  const scan = (addr: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setOpen(false);
+    router.push({ pathname: '/wallet/[address]', params: { address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' } });
+  };
   const [err, setErr] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   if (!info || !holders) return null;
@@ -233,19 +249,17 @@ export function HolderPane({ info, holders, height }: { info: any; holders: Hold
     ['largest wallet', pc(d.largest_wallet_pct)],
     ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders.full ? '0%' : '…'],
   ] : [];
-  const full = () => { Haptics.selectionAsync().catch(() => {}); setOpen(true); };
+  const full = () => setOpen(true);
   return (
     <>
       <Glass style={s.pane} radius={24}>
         <View style={s.head}>
           <Text style={s.title}>WHO HOLDS IT</Text>
           {line ? <Text style={s.state} numberOfLines={1}>{line}</Text> : <View style={{ flex: 1 }} />}
-          <Pressable onPress={full} hitSlop={10} style={({ pressed }) => [s.fullBtn, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={s.fullTxt}>⤢ FULL</Text>
-          </Pressable>
         </View>
+        <FullButton onPress={full} />
         <View style={{ height }}>
-          <MapView info={info} holders={holders} interactive onError={setErr} />
+          <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />
         </View>
         {d && (
           <View style={s.facts}>
@@ -264,10 +278,10 @@ export function HolderPane({ info, holders, height }: { info: any; holders: Hold
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
           <Water />
           <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom }}>
-            {open && <MapView info={info} holders={holders} interactive onError={setErr} />}
+            {open && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />}
           </View>
-          <View style={[s.bar, { top: insets.top + 8 }]}>
-            <Pill small label="Close" onPress={() => setOpen(false)} />
+          <FullButton open top={insets.top + WIN.inset} onPress={() => setOpen(false)} />
+          <View style={[s.bar, { top: insets.top + WIN.inset, height: WIN.btn, right: WIN.btn + WIN.inset * 2 }]}>
             <View style={s.barTok}>
               <TokenLogo uri={info.image_url || null} symbol={String(info.symbol || '?')} size={26} theme={theme} />
               <Text style={s.barTitle} numberOfLines={1}>${info.symbol} · holders</Text>
@@ -282,15 +296,14 @@ export function HolderPane({ info, holders, height }: { info: any; holders: Hold
 
 const s = StyleSheet.create({
   pane: { marginHorizontal: 12, marginTop: 8, paddingBottom: 14, overflow: 'hidden' },
-  fullBtn: { height: 26, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, paddingHorizontal: 10, justifyContent: 'center' },
-  fullTxt: { color: theme.ink, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.1 },
   facts: { flexDirection: 'row', marginHorizontal: 14, marginTop: 10, gap: 8 },
   fact: { flex: 1, borderRadius: 14, backgroundColor: theme.dot, paddingVertical: 10, paddingHorizontal: 10, gap: 2 },
   factV: { color: theme.ink, fontFamily: theme.mono, fontSize: 17, fontWeight: '700' },
   factK: { color: theme.mute, fontSize: 11, lineHeight: 14 },
   note: { color: theme.mute, fontSize: 12.5, lineHeight: 17, marginHorizontal: 14, marginTop: 10 },
   legend: { color: theme.faint, fontSize: 11, lineHeight: 15, marginHorizontal: 14, marginTop: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 10 },
+  // the title row is centred on the full-screen button (ui/Window.tsx)
+  head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: WIN.btn + WIN.inset + 8, marginTop: WIN.inset, height: WIN.btn, marginBottom: 4, gap: 10 },
   title: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
   state: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, flexShrink: 1, flex: 1, textAlign: 'right' },
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -1,17 +1,26 @@
-/* The candle chart: drawn by Skia on the UI thread, moved by the finger.
+/* The candle chart: drawn by Skia on the UI thread, moved by the finger,
+ * navigated the way CoinGecko's and DEX Screener's charts are (owner,
+ * 2026-12-07: "navigate the chart and its sizing vertical and horizontal").
  *
- *   one finger   pan through history (with momentum)
- *   two fingers  pinch to zoom, around the point between them
- *   long press   crosshair with the candle's open / high / low / close
- *   double tap   back to the latest candles
+ *   one finger      pan through history (with momentum); full screen it
+ *                   moves the prices up and down too
+ *   two fingers     pinch to zoom time, around the point between them
+ *   price axis      drag up to stretch the prices, down to squeeze them;
+ *                   double-tap it to fit again
+ *   long press      crosshair with the candle's open / high / low / close
+ *   double tap      back to the latest candles, prices fitted
+ *   AUTO            shown once the prices are set by hand: fits them again
+ *
+ * In the token page one finger up or down still scrolls the page; the price
+ * axis and the full-screen chart (`full`) are where the prices move.
  *
  * The frame lives in a shared value and every path is rebuilt in a worklet
  * from the viewport (`end`, the right edge as a fractional bar index, and
  * `count`, the bars across), so a gesture never crosses to the JS thread.
  * Candle mint / coral is DiDo's documented candle tint; zones are ink. */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Canvas, Path, Line, vec, Text as SkText, matchFont, usePathValue, Group } from '@shopify/react-native-skia';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Canvas, Path, Line, vec, Text as SkText, matchFont, usePathValue, Group, rect } from '@shopify/react-native-skia';
 import {
   GestureDetector, usePanGesture, usePinchGesture, useTapGesture, useSimultaneousGestures, useExclusiveGestures,
 } from 'react-native-gesture-handler';
@@ -30,12 +39,15 @@ type Props = {
   theme: Theme;
   height: number;
   width: number;
+  /** the full-screen chart: one finger moves time and prices together */
+  full?: boolean;
 };
 
 const RIGHT_PAD = 58;        // price axis
 const VOL_FRAC = 0.16;       // volume band at the foot
 const ZONE_SLOTS = 4, ZONE_KEYS = [0, 1, 2, 3];
 const MIN_BARS = 12, MAX_BARS = 400, START_BARS = 72;
+const Y_STRETCH = 0.006;     // price-axis drag: e^(px * this) per pixel
 /* The price axis's font: found on first draw, never while the module loads
    (a font the system cannot match leaves the axis without labels, not the
    screen without a chart). */
@@ -60,7 +72,7 @@ function visibleRange(f: Frame | null, end: number, count: number) {
   return { a, b, lo: lo - pad, hi: hi + pad };
 }
 
-export function CandleChart({ frame, zones, theme, height, width }: Props) {
+export function CandleChart({ frame, zones, theme, height, width, full = false }: Props) {
   const font = chartFont();
   const data = useSharedValue<Frame | null>(frame);
   const end = useSharedValue(0);
@@ -68,7 +80,13 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
   const cross = useSharedValue(-1);           // crosshair bar index, -1 = off
   const startCount = useSharedValue(START_BARS);
   const startEnd = useSharedValue(0);
+  /* the price scale: fitted to the visible candles (auto), or set by hand */
+  const auto = useSharedValue(1);
+  const yLo = useSharedValue(0);
+  const yHi = useSharedValue(1);
+  const sLo = useSharedValue(0), sHi = useSharedValue(1);   // the prices a drag started from
   const [hover, setHover] = useState<number>(-1);
+  const [manual, setManual] = useState(false);
 
   /* The axis is as wide as this token's longest price needs: a sub-cent
      price ("0.0005378") was cut at the screen's edge with a fixed gutter. */
@@ -82,16 +100,36 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
     return Math.min(96, Math.max(RIGHT_PAD, Math.ceil(w) + 12));
   })();
   const plotW = Math.max(1, width - axisW);
-  const priceH = height * (1 - VOL_FRAC) - 14;
+  const volH = Math.min(height * VOL_FRAC, 96);   // a tall full-screen chart keeps its height for candles
+  const priceH = height - volH - 14;
 
   useEffect(() => {
     data.value = frame;
     const n = frame ? frame.c.length : 0;
     count.value = Math.min(START_BARS, Math.max(MIN_BARS, n));
     end.value = n - 1 + 2;   // two empty bars of air on the right
+    auto.value = 1; setManual(false);   // a new timeframe starts fitted
   }, [frame]);
 
-  const range = useDerivedValue(() => visibleRange(data.value, end.value, count.value));
+  const range = useDerivedValue(() => {
+    const r = visibleRange(data.value, end.value, count.value);
+    return auto.value ? r : { a: r.a, b: r.b, lo: yLo.value, hi: yHi.value };
+  });
+  const goManual = () => {
+    'worklet';
+    if (!auto.value) return;
+    const r = visibleRange(data.value, end.value, count.value);
+    yLo.value = r.lo; yHi.value = r.hi; auto.value = 0;
+    scheduleOnRN(setManual, true);
+  };
+  const goAuto = () => {
+    'worklet';
+    if (auto.value) return;
+    const r = visibleRange(data.value, end.value, count.value);
+    yHi.value = withTiming(r.hi, { duration: 220 });
+    yLo.value = withTiming(r.lo, { duration: 220 }, (done) => { 'worklet'; if (done) auto.value = 1; });
+    scheduleOnRN(setManual, false);
+  };
 
   const yOf = (p: number, lo: number, hi: number) => {
     'worklet';
@@ -113,7 +151,7 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
       const x = plotW - (end.value - i + 0.5) * bw;
       if (x < -bw || x > plotW + bw) continue;
       if (want === 'vol-up' || want === 'vol-dn') {
-        const h = vmax > 0 ? (f.v[i] / vmax) * (height * VOL_FRAC - 4) : 0;
+        const h = vmax > 0 ? (f.v[i] / vmax) * (volH - 4) : 0;
         if (h > 0.5) b.addRect({ x: x - body / 2, y: height - h, width: body, height: h });
         continue;
       }
@@ -168,11 +206,12 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
 
   const lastP1 = useDerivedValue(() => vec(0, lastY.value));
   const lastP2 = useDerivedValue(() => vec(plotW, lastY.value));
+  // the live price's label stays on the axis when the prices are moved past it
+  const lastLabelY = useDerivedValue(() => Math.min(priceH + 6, Math.max(9, lastY.value + 3)));
   const lastLabel = useDerivedValue(() => {
     const f = data.value;
     return f && f.c.length ? fmtAxis(f.c[f.c.length - 1]) : '';
   });
-  const lastLabelY = useDerivedValue(() => lastY.value + 3);
 
   const crossX = useDerivedValue(() => {
     if (cross.value < 0) return -100;
@@ -188,7 +227,32 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
     return Math.min(n - 1 + count.value * 0.5, Math.max(count.value * 0.3, v));
   };
 
-  const pan = usePanGesture({
+  /* Full screen, one finger moves time and, once it has gone 10 px up or
+     down, the prices with it: from the drag's whole travel, so the first
+     step (the one that starts the drag) is never lost. */
+  const freeDrag = (tx: number, ty: number) => {
+    'worklet';
+    const bw = plotW / count.value;
+    end.value = clampEnd(startEnd.value - tx / bw);
+    if (Number.isNaN(sLo.value) && Math.abs(ty) > 10) { goManual(); sLo.value = yLo.value; sHi.value = yHi.value; }
+    if (!Number.isNaN(sLo.value)) {
+      const dy = ty * (sHi.value - sLo.value) / priceH;
+      yLo.value = sLo.value + dy; yHi.value = sHi.value + dy;
+    }
+  };
+  /* in the page: sideways only (up or down scrolls the page); full screen: any way */
+  const pan = usePanGesture(full ? {
+    maxPointers: 1,
+    minDistance: 4,
+    onActivate: (e) => { 'worklet'; cancelAnimation(end); startEnd.value = end.value; sLo.value = NaN; freeDrag(e.translationX, e.translationY); },
+    onUpdate: (e) => { 'worklet'; freeDrag(e.translationX, e.translationY); },
+    onDeactivate: (e) => {
+      'worklet';
+      const bw = plotW / count.value;
+      const n = data.value ? data.value.c.length : 0;
+      end.value = withDecay({ velocity: -e.velocityX / bw, clamp: [count.value * 0.3, n - 1 + count.value * 0.5] });
+    },
+  } : {
     maxPointers: 1,
     activeOffsetX: [-8, 8],
     failOffsetY: [-14, 14],
@@ -250,9 +314,38 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
       const n = data.value ? data.value.c.length : 0;
       count.value = withTiming(Math.min(START_BARS, Math.max(MIN_BARS, n)), { duration: 260 });
       end.value = withTiming(n - 1 + 2, { duration: 260 });
+      if (!auto.value) { auto.value = 1; scheduleOnRN(setManual, false); }
     },
   });
   const gesture = useExclusiveGestures(reset, scrub, useSimultaneousGestures(pinch, pan));
+
+  /* The price axis: drag up to stretch the prices, down to squeeze them,
+     around the middle of what is shown; double-tap to fit them again. */
+  const axisFit = useTapGesture({ numberOfTaps: 2, onActivate: () => { 'worklet'; goAuto(); } });
+  /* from the drag's whole travel, never its last step: the span it started
+     with, stretched by e^(dy * Y_STRETCH), around the middle it started on */
+  const stretch = (dy: number) => {
+    'worklet';
+    const mid = (sLo.value + sHi.value) / 2;
+    const r = visibleRange(data.value, end.value, count.value);
+    const fit = r.hi - r.lo || 1;
+    const span = Math.min(fit * 40, Math.max(fit / 40, (sHi.value - sLo.value) * Math.exp(dy * Y_STRETCH)));
+    yLo.value = mid - span / 2; yHi.value = mid + span / 2;
+  };
+  const axisDrag = usePanGesture({
+    maxPointers: 1,
+    activeOffsetY: [-4, 4],
+    onActivate: (e) => { 'worklet'; goManual(); sLo.value = yLo.value; sHi.value = yHi.value; stretch(e.translationY); },
+    onUpdate: (e) => { 'worklet'; stretch(e.translationY); },
+  });
+  const axisGesture = useExclusiveGestures(axisFit, axisDrag);
+  const fitNow = () => {
+    Haptics.selectionAsync().catch(() => {});
+    const r = visibleRange(data.value, end.value, count.value);
+    yHi.value = withTiming(r.hi, { duration: 220 });
+    yLo.value = withTiming(r.lo, { duration: 220 }, (done) => { 'worklet'; if (done) auto.value = 1; });
+    setManual(false);
+  };
 
   const hoverText = useMemo(() => {
     if (!frame || hover < 0 || hover >= frame.c.length) return null;
@@ -266,9 +359,14 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
     <View style={{ height, width }}>
       <GestureDetector gesture={gesture}>
         <Canvas style={{ height, width }}>
+          <Group clip={rect(0, 0, plotW, priceH + 8)}>
           {zonePaths.map((p, i) => (
             <Path key={`z${i}`} path={p} color={inkA(theme, zones[i] && zones[i].strong ? 0.12 : 0.06)} />
           ))}
+          <Path path={upPath} color={theme.up} />
+          <Path path={dnPath} color={theme.dn} />
+          <Line p1={lastP1} p2={lastP2} color={inkA(theme, 0.3)} strokeWidth={1} />
+          </Group>
           {ticks.map((_, k) => (
             <Group key={`t${k}`}>
               {font && <SkText x={plotW + 6} y={tickYs[k]} text={tickLabels[k]} font={font} color={inkA(theme, 0.45)} />}
@@ -276,13 +374,20 @@ export function CandleChart({ frame, zones, theme, height, width }: Props) {
           ))}
           <Path path={volUp} color={theme.up} opacity={0.28} />
           <Path path={volDn} color={theme.dn} opacity={0.28} />
-          <Path path={upPath} color={theme.up} />
-          <Path path={dnPath} color={theme.dn} />
-          <Line p1={lastP1} p2={lastP2} color={inkA(theme, 0.3)} strokeWidth={1} />
           {font && <SkText x={plotW + 6} y={lastLabelY} text={lastLabel} font={font} color={theme.ink} />}
           <Line p1={crossP1} p2={crossP2} color={inkA(theme, 0.45)} strokeWidth={1} />
         </Canvas>
       </GestureDetector>
+      {/* the price axis takes its own drag */}
+      <GestureDetector gesture={axisGesture}>
+        <View style={{ position: 'absolute', left: plotW, top: 0, width: axisW, height: priceH + 8 }} />
+      </GestureDetector>
+      {manual && (
+        <Pressable onPress={fitNow} hitSlop={8} accessibilityLabel="Fit the prices again"
+          style={({ pressed }) => [styles.auto, { left: plotW + (axisW - 44) / 2, top: priceH - 14, borderColor: theme.glassLine, backgroundColor: theme.paneSolid, opacity: pressed ? 0.7 : 1 }]}>
+          <Text style={[styles.autoTxt, { color: theme.ink, fontFamily: theme.mono }]}>AUTO</Text>
+        </Pressable>
+      )}
       {zones.length > 0 && hover < 0 && (
         <View pointerEvents="none" style={styles.legend}>
           {zones.slice(0, 4).map((z, i) => (
@@ -324,6 +429,8 @@ const styles = StyleSheet.create({
   legendText: { fontSize: 10, letterSpacing: 0.3 },
   hover: { position: 'absolute', left: 8, top: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   hoverText: { fontSize: 10.5, lineHeight: 15 },
+  auto: { position: 'absolute', width: 44, height: 22, borderRadius: 11, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  autoTxt: { fontSize: 9.5, letterSpacing: 1 },
 });
 
 export type { SharedValue };

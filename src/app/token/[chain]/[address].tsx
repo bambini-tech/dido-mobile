@@ -6,7 +6,8 @@
  * sits in its own boundary: a part that fails shows its error, not a blank. */
 import { Failed as FailedScreen } from '../../../ui/Safe';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -23,6 +24,7 @@ import { Glass, Pill } from '../../../ui/glass';
 import { Safe } from '../../../ui/Safe';
 import { HolderPane, useHolders } from '../../../ui/HolderMap';
 import { Water } from '../../../ui/Water';
+import { FullButton, WIN } from '../../../ui/Window';
 import { CandleChart, type Zone } from '../../../ui/Chart';
 import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
@@ -168,6 +170,17 @@ export default function TokenScreen() {
 
   const chartW = width - 24;
   const chartH = 290;
+  const [chartFull, setChartFull] = useState(false);
+  const [fullH, setFullH] = useState(0);
+  /* the timeframes and the waiting state, shared by the chart in the page and full screen */
+  const tfPills = TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />);
+  const chartWait = (
+    <View style={st.chartWait}>
+      {read && !(tf in extra) && tf !== '1h' && tf !== '4h' ? <ActivityIndicator color={theme.ink} /> :
+        read ? <Text style={[st.note, { color: theme.faint }]}>{read.note || 'No candles for this timeframe.'}</Text> :
+          <View style={{ alignItems: 'center', gap: 10 }}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
+    </View>
+  );
   /* the map leads the page and leaves room under it to scroll the page from */
   const mapH = Math.round(Math.min(440, Math.max(300, winH * 0.44)));
 
@@ -213,7 +226,7 @@ export default function TokenScreen() {
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {info && (
           <>
-            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} /></Safe>
+            <Safe name="The holder map"><HolderPane info={info} holders={holders} height={mapH} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} /></Safe>
             <Safe name="In short"><InShort res={res} info={info} holders={holders} theme={theme} /></Safe>
 
             <View style={st.price}>
@@ -226,26 +239,48 @@ export default function TokenScreen() {
 
             <Safe name="The chart">
             <Glass style={st.chartPane} radius={24}>
-            <View style={st.tfs}>
+            <View style={[st.tfs, { paddingRight: WIN.btn + WIN.inset + 6 }]}>
               <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
               <View style={{ flex: 1 }} />
-              {TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />)}
+              {tfPills}
             </View>
+            <FullButton onPress={() => setChartFull(true)} />
             <View style={{ height: chartH }}>
-              {frame ? (
+              {frame && !chartFull ? (
                 <CandleChart frame={frame} zones={zones} theme={theme} width={chartW} height={chartH} />
-              ) : (
-                <View style={st.chartWait}>
-                  {read && !(tf in extra) && tf !== '1h' && tf !== '4h' ? <ActivityIndicator color={theme.ink} /> :
-                    read ? <Text style={[st.note, { color: theme.faint }]}>{read.note || 'No candles for this timeframe.'}</Text> :
-                      <View style={{ alignItems: 'center', gap: 10 }}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
-                </View>
-              )}
+              ) : frame ? null : chartWait}
             </View>
             {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>PINCH · SWIPE · HOLD FOR A CANDLE · DOUBLE-TAP TO RESET · DATA BY COINGECKO</Text>
+            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>SWIPE · PINCH · DRAG THE PRICES TO STRETCH · HOLD FOR A CANDLE · DATA BY COINGECKO</Text>
             </Glass>
             </Safe>
+            <Modal visible={chartFull} animationType="fade" onRequestClose={() => setChartFull(false)} statusBarTranslucent>
+              <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
+                <Water />
+                <View style={[st.fullTop, { paddingTop: insets.top + WIN.inset, paddingRight: WIN.btn + WIN.inset + 8 }]}>
+                  <TokenLogo uri={info.image_url} symbol={info.symbol} size={28} theme={theme} />
+                  <View style={{ flexShrink: 1, minWidth: 0 }}>
+                    <Text style={[st.fullSym, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={[st.fullPx, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{DD.fmtPrice(info.price_usd)}</Text>
+                      <Change pct={info.price_change_24h} theme={theme} size={11} />
+                    </View>
+                  </View>
+                </View>
+                <FullButton open top={insets.top + WIN.inset} onPress={() => setChartFull(false)} />
+                <View style={[st.tfs, { paddingTop: 12 }]}>
+                  <Text style={[st.live, { color: theme.ink, fontFamily: theme.mono }]}>● LIVE</Text>
+                  <View style={{ flex: 1 }} />
+                  {tfPills}
+                </View>
+                <View style={{ flex: 1 }} onLayout={(e) => setFullH(Math.floor(e.nativeEvent.layout.height))}>
+                  {chartFull && frame && fullH > 0 ? (
+                    <CandleChart full frame={frame} zones={zones} theme={theme} width={width} height={fullH} />
+                  ) : frame ? null : chartWait}
+                </View>
+                <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono, paddingBottom: insets.bottom + 10, paddingTop: 8 }]}>DRAG ANY WAY · PINCH FOR TIME · DRAG THE PRICES TO STRETCH · DOUBLE-TAP TO FIT</Text>
+              </GestureHandlerRootView>
+            </Modal>
 
             {res && <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>}
             {res && <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>}
@@ -482,7 +517,8 @@ const st = StyleSheet.create({
   tradeTxt: { fontSize: 16, fontWeight: '700' },
   bar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, height: 60, borderRadius: 30, paddingHorizontal: 4, gap: 2, backgroundColor: THEME.band, borderColor: THEME.glassLine, borderWidth: StyleSheet.hairlineWidth },
   barSub: { fontSize: 11, marginTop: 1 },
-  chartPane: { marginHorizontal: 12, paddingTop: 10, paddingBottom: 8 },
+  // the timeframes row is centred on the full-screen button (ui/Window.tsx; small pills are 30 high)
+  chartPane: { marginHorizontal: 12, paddingTop: WIN.inset + (WIN.btn - 30) / 2, paddingBottom: 8 },
   live: { fontSize: 10, letterSpacing: 1.2, opacity: 0.8 },
   errBox: { margin: 14, padding: 16 },
   errTitle: { fontSize: 15, fontWeight: '700' },
@@ -501,7 +537,10 @@ const st = StyleSheet.create({
   tfs: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingBottom: 8 },
   chartWait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   note: { paddingHorizontal: 18, paddingTop: 6, fontSize: 11 },
-  hint: { textAlign: 'center', fontSize: 8.5, letterSpacing: 1.2, paddingTop: 6 },
+  hint: { textAlign: 'center', fontSize: 8.5, letterSpacing: 1.2, paddingTop: 6, paddingHorizontal: 10 },
+  fullTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, minHeight: WIN.btn },
+  fullSym: { fontSize: 16, fontWeight: '700' },
+  fullPx: { fontSize: 12 },
   card: { marginHorizontal: 14, marginTop: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
   cap: { fontSize: 9.5, letterSpacing: 1.4 },
   capRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -12,6 +12,7 @@ import { readBoard } from '../data/board';
 import { Garden } from '../ui/Garden';
 import { buildNodes, emptyNote, fieldCounts, openToken, Peek, setFieldData, tapFeel, useFieldData, type PeekAt } from '../ui/field';
 import { Glass, Pill } from '../ui/glass';
+import { FullButton, WIN } from '../ui/Window';
 import { Failed as FailedScreen, Safe } from '../ui/Safe';
 import { Water } from '../ui/Water';
 import { theme } from '../ui/theme';
@@ -52,10 +53,10 @@ export default function Field() {
         </View>
       )}
 
-      <View style={[s.bar, { top: insets.top + 8 }]}>
-        <Pill small label="Close" onPress={() => { tapFeel(); router.back(); }} />
+      <View style={[s.bar, { top: insets.top + WIN.inset }]}>
         <Text style={s.meta} numberOfLines={1}>{fieldCounts(d.board, d.rows)}</Text>
       </View>
+      <FullButton open top={insets.top + WIN.inset} onPress={() => router.back()} />
       {empty && (
         <View pointerEvents="none" style={[s.emptyWrap, { top: insets.top + 54 }]}>
           <Glass solid radius={16} style={s.emptyBox}>
@@ -97,7 +98,7 @@ const s = StyleSheet.create({
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 24 },
   msg: { color: theme.mute, fontSize: 14, textAlign: 'center' },
   small: { color: theme.faint, fontSize: 12, marginTop: 6, fontFamily: theme.mono, textAlign: 'center' },
-  bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bar: { position: 'absolute', left: 16, right: WIN.btn + WIN.inset * 2, height: WIN.btn, flexDirection: 'row', alignItems: 'center', gap: 12 },
   meta: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', flexShrink: 1 },
   emptyWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 16 },
   emptyBox: { paddingHorizontal: 16, paddingVertical: 10, alignItems: 'center', gap: 4 },

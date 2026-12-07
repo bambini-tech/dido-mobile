@@ -181,3 +181,40 @@ async function basis(q: string, me: number) {
   if (j && j.ok === true && j.data) { set({ raw: j.data, scan: trim(j.data, book.scan ? book.scan.at : Date.now()) }); save(); }
   else if (book.scan) set({ scan: { ...book.scan, pnlPending: false, notes: book.scan.notes.concat('The cost basis could not be read just now.') } });
 }
+
+/** One wallet read on its own: a wallet opened from the holder map, as
+ *  DiDo's map opens its wallet pane. The same read as the book's (holdings on
+ *  every chain, value, then the cost basis when the bot has booked it), but
+ *  never saved and never added to the person's own portfolio. `on` gets each
+ *  step; `alive` says whether the screen still wants it. */
+export async function readWallet(a: string, fresh: boolean, on: (p: { scan: Scan | null; busy: boolean; err: string }) => void, alive: () => boolean) {
+  const v = a.trim();
+  if (!EVM_RE.test(v) && !SOL_RE.test(v)) { on({ scan: null, busy: false, err: 'That is not a wallet address DiDo can read.' }); return; }
+  await loadBook();   // the person's trusted tokens apply here too
+  const q = `address=${encodeURIComponent(v)}`;
+  on({ scan: null, busy: true, err: '' });
+  let scan: Scan | null = null;
+  try {
+    const { status, j } = await getScan(`${BOT_API}/api/wallet-scan?${q}&defer=1${fresh ? '&fresh=1' : ''}`);
+    if (!alive()) return;
+    if (!j || j.ok !== true || !j.data) {
+      on({ scan: null, busy: false, err: (j && j.error === 'rate_limited') || status === 429 ? 'Too many wallet reads from here in the last minute. Try again in a moment.'
+        : (j && typeof j.detail === 'string' && j.detail) || 'The wallet could not be read right now.' });
+      return;
+    }
+    scan = trim(j.data, Date.now());
+    on({ scan, busy: false, err: '' });
+    if (!j.data.pnl_pending) return;
+    let r: any = null;
+    try {
+      r = await getScan(`${BOT_API}/api/wallet-scan/pnl?${q}`);
+      if (r.j && r.j.error === 'not_pending') r = await getScan(`${BOT_API}/api/wallet-scan?${q}`);
+    } catch { r = null; }
+    if (!alive()) return;
+    const k = r && r.j;
+    if (k && k.ok === true && k.data) on({ scan: trim(k.data, scan.at), busy: false, err: '' });
+    else on({ scan: { ...scan, pnlPending: false, notes: scan.notes.concat('The cost basis could not be read just now.') }, busy: false, err: '' });
+  } catch {
+    if (alive()) on({ scan, busy: false, err: scan ? '' : 'The wallet read did not answer. Try again in a moment.' });
+  }
+}
