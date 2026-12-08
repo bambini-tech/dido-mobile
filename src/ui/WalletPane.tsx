@@ -16,6 +16,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -49,16 +51,35 @@ export function useWalletRead(w: WalletAsk | null) {
 /** The head, as dido.surf's pane: what this wallet is to the token, its address (a tap shares it), read again. */
 export function WalletHead({ w, busy, ok, onRead }: { w: WalletAsk; busy: boolean; ok: boolean; onRead: () => void }) {
   const sym = (w.sym || '').replace(/^\$/, '').slice(0, 24);
+  /* the address one tap from the clipboard: the chip says so for a moment */
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = () => {
+    Clipboard.setStringAsync(w.address)
+      .then(() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setCopied(true); })
+      .catch(() => {});
+  };
   return (
     <View style={st.head}>
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text style={st.kick} numberOfLines={1}>{sym ? `WALLET · $${sym.toUpperCase()} HOLDER` : 'WALLET'}</Text>
-        <Pressable disabled={!ok} onPress={() => { tapFeel(); Share.share({ message: w.address }).catch(() => {}); }}
-          accessibilityRole="button" accessibilityLabel="Share the address">
-          <Text style={st.addr} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{w.address}</Text>
+      {/* the actions sit on the label's line, level with the close button, so
+          the address keeps the whole width below */}
+      <View style={st.headTop}>
+        <Text style={[st.kick, { flex: 1 }]} numberOfLines={1}>{sym ? `WALLET · $${sym.toUpperCase()} HOLDER` : 'WALLET'}</Text>
+        <Pressable onPress={copy} hitSlop={8} accessibilityRole="button" accessibilityLabel={copied ? 'Address copied' : 'Copy the address'}
+          style={({ pressed }) => [st.addrCopy, copied && st.addrCopyDone, { opacity: pressed ? 0.7 : 1 }]}>
+          <Text numberOfLines={1} style={[st.addrCopyTxt, copied && st.addrCopyTxtDone]}>{copied ? '✓ COPIED' : 'COPY'}</Text>
         </Pressable>
+        {ok && <Pill small label={busy ? 'Reading…' : '↻'} disabled={busy} onPress={() => { tapFeel(); onRead(); }} />}
       </View>
-      {ok && <Pill small label={busy ? 'Reading…' : '↻'} disabled={busy} onPress={() => { tapFeel(); onRead(); }} />}
+      {/* a tap on the address copies it too; a long press shares it */}
+      <Pressable onPress={copy} onLongPress={() => { tapFeel(); Share.share({ message: w.address }).catch(() => {}); }}
+        accessibilityRole="button" accessibilityLabel="Copy the address" accessibilityHint="Long press to share it">
+        <Text style={st.addr} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{w.address}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -175,9 +196,17 @@ const st = StyleSheet.create({
   grab: { paddingBottom: 10 },
   handleRow: { height: 18, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: theme.faint },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: WIN.btn + WIN.inset * 2 },
+  head: { gap: 5, paddingLeft: 18, paddingRight: WIN.btn + WIN.inset * 2 },
   kick: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
   addr: { color: theme.ink, fontFamily: theme.mono, fontSize: 12.5 },
+  headTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addrCopy: {
+    flexShrink: 0, height: 28, paddingHorizontal: 11, borderRadius: 14, justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, backgroundColor: theme.pane,
+  },
+  addrCopyDone: { backgroundColor: theme.contrastBg, borderColor: theme.contrastBg },
+  addrCopyTxt: { color: theme.ink, fontFamily: theme.mono, fontSize: 9.5, letterSpacing: 1.1 },
+  addrCopyTxtDone: { color: theme.contrastInk },
   wait: { padding: 22, alignItems: 'center', gap: 8 },
   waitHead: { color: theme.ink, fontSize: 15, fontWeight: '600' },
   lead: { color: theme.ink, fontSize: 14, lineHeight: 20, opacity: 0.85 },
