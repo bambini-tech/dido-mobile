@@ -47,6 +47,12 @@ function payOf(trade: Trade, st: any) {
   return null;
 }
 
+/** the network whose coin a coin-typed buy is in (DiDo 0.102.2's flow.unitChain; the token's own on an older flow) */
+function unitChainOf(trade: Trade, st: any) {
+  const f: any = trade.flow;
+  return (typeof f.unitChain === 'function' ? f.unitChain() : null) || st.chain || null;
+}
+
 function primaryLabel(trade: Trade, st: any) {
   const sym = st.token ? st.token.symbol : '';
   switch (st.stage) {
@@ -58,7 +64,9 @@ function primaryLabel(trade: Trade, st: any) {
     default: break;
   }
   const p = st.side === 'buy' && st.quote ? payOf(trade, st) : null;
-  if (st.side === 'buy' && st.unit === 'native') return `Buy ${st.amount.native || '0'} ${st.chain ? st.chain.native.symbol : ''} of ${sym}`;
+  // typed in a coin, it is the coin that pays (DiDo's flow.unitChain), never assumed to be the token network's
+  const uc = st.side === 'buy' && st.unit === 'native' ? unitChainOf(trade, st) : null;
+  if (st.side === 'buy' && st.unit === 'native') return `Buy ${st.amount.native || '0'} ${uc ? uc.native.symbol : ''} of ${sym}`;
   if (st.side === 'buy') return `Buy ${usd(Number(st.amount.usd))} of ${sym}${p ? ` with ${p}` : ''}`;
   const fairOut = st.quote && st.quote.fair ? Number(st.quote.fair.out_usd) : NaN;
   return `Sell ${st.amount.pct === 100 ? 'all' : `${st.amount.pct}%`}${isFinite(fairOut) && fairOut > 0 ? ` · ~${usd(fairOut)}` : ''}`;
@@ -106,6 +114,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
     );
   } else {
     const nat = st.unit === 'native';
+    const uc = unitChainOf(trade, st);
     const val = typed != null ? typed : st.amount.pct != null ? '' : nat ? st.amount.native : st.amount.usd;
     const presets: string[] = nat ? trade.flow.presets() : ['10', '50', '100'];
     const costs = st.quote ? trade.SETTINGS.costs(st.quote, null) : null;
@@ -117,7 +126,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
       <View style={st_.gap}>
         {st.side === 'buy' ? (
           <View style={st_.amountRow}>
-            <Text style={[st_.cur, { color: theme.mute, fontFamily: theme.mono }]}>{nat ? (st.chain ? st.chain.native.symbol : '') : '$'}</Text>
+            <Text style={[st_.cur, { color: theme.mute, fontFamily: theme.mono }]}>{nat ? (uc ? uc.native.symbol : '') : '$'}</Text>
             <TextInput
               value={val || ''}
               onChangeText={(x) => {
@@ -132,9 +141,9 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
               placeholderTextColor={theme.faint}
               style={[st_.amount, { color: ink, fontFamily: theme.mono }]}
             />
-            {st.chain && !st.chain.native_is_cash && (
+            {uc && !uc.native_is_cash && (
               <Pressable onPress={tap(() => trade.flow.setUnit(nat ? 'usd' : 'native'))} disabled={busy} hitSlop={8} style={[st_.unit, { borderColor: theme.hair }]}>
-                <Text style={[st_.unitTxt, { color: theme.mute, fontFamily: theme.mono }]}>in {nat ? 'USD' : st.chain.native.symbol}</Text>
+                <Text style={[st_.unitTxt, { color: theme.mute, fontFamily: theme.mono }]}>in {nat ? 'USD' : uc.native.symbol}</Text>
               </Pressable>
             )}
           </View>

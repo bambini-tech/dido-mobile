@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.12.0] - 2026-12-08
+
+### Added
+- **A wallet in the Holders list opens in place.** Tap one and a small panel
+  rolls out under it: what it holds in dollars, its group and its links,
+  then **Scan wallet** and **Show on map**. The list stays where it is
+  (a wallet near the foot of the screen scrolls up until its buttons clear
+  the system bar); tap the wallet again to fold it away.
+- **Scan wallet** opens the wallet's sheet over the list; close it and you
+  are back in the list where you were.
+- **Show on map** lowers the sheet and flies the map to that wallet: it sits
+  in the middle of the field, at least twice as close as the whole map,
+  framed with its group and the wallets linked to it nearby (a wallet on its
+  own keeps some field around it, so you see it stands alone). It is ringed
+  in ink and swells once; its group and links stay lit, everything else
+  dims. Raise the sheet again and the list is as you left it.
+- **Every wallet on the map is in the list** (the map's top 40, not 20),
+  each with its group's letter, the same letters as the map's group pills.
+
+### Changed
+- The chart's hint is shorter ("HOLD FOR CROSSHAIR · DATA BY COINGECKO"), so
+  the CoinGecko credit is never cut off on a narrow phone.
+- Engine lock moved to DigitalDon 457898b (webapp 2.13.0, DiDo 0.102.4):
+  the holder map's `focusWallet`, and DiDo's cross-chain buy fixes in the
+  trade modules. The trade sheet reads the coin a buy is typed in from the
+  flow (`unitChain`), as DiDo's does.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added

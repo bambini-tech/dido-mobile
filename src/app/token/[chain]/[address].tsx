@@ -12,7 +12,7 @@ import { Failed as FailedScreen } from '../../../ui/Safe';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -29,6 +29,7 @@ import { Glass, Pill } from '../../../ui/glass';
 import { Safe } from '../../../ui/Safe';
 import { MapGround, holderFacts, pc, useHolders, type Holders, type MapCmd } from '../../../ui/HolderMap';
 import { Sheet, stopY } from '../../../ui/Sheet';
+import { WalletSheet, type WalletAsk } from '../../../ui/WalletPane';
 import { Water } from '../../../ui/Water';
 import { FullButton, WIN } from '../../../ui/Window';
 import { CandleChart, type Zone } from '../../../ui/Chart';
@@ -263,13 +264,33 @@ export default function TokenScreen() {
   /* a page's last lines stay above the screen's edge at every stop */
   const bodyPad = (sheetH - stops[stop]) + insets.bottom + 28;
 
-  /* a holder picked in the list: the sheet drops to its peek and the map lights the wallet */
+  /* "Show on map" in the holder list: the sheet drops to its peek and the map flies to the wallet */
   const mapCmd = useRef<MapCmd | null>(null);
   const focusHolder = useCallback((addr: string) => {
     Haptics.selectionAsync().catch(() => {});
     setStop(0);
     setTimeout(() => mapCmd.current?.focus(addr), 260);
   }, []);
+  /* an opened wallet in the holder list scrolls up until its actions clear
+     the sheet's visible edge (the screen's foot, the system bar) */
+  const holdersScroll = useRef<any>(null);
+  const holdersAt = useRef({ y: 0, h: 0, hidden: 0 });
+  holdersAt.current.hidden = (sheetH - stops[stop]) + insets.bottom + 12;
+  const revealHolder = useCallback((el: any) => {
+    const sv: any = holdersScroll.current;
+    const inner = sv && sv.getInnerViewRef && sv.getInnerViewRef();
+    if (!el || !inner || !el.measureLayout) return;
+    el.measureLayout(inner, (_x: number, y: number, _w: number, h: number) => {
+      const at = holdersAt.current, vis = at.h - at.hidden;
+      if (vis > 0 && y + h > at.y + vis) sv.scrollTo({ y: Math.max(0, Math.min(y - 12, y + h - vis)), animated: true });
+    }, () => {});
+  }, []);
+  /* "Scan wallet" in the holder list: the wallet's sheet over this one, the list left as it was */
+  const [listWal, setListWal] = useState<WalletAsk | null>(null);
+  const scanHolder = useCallback((addr: string) => {
+    if (!info) return;
+    setListWal({ address: addr, chain: info.chain, token: info.address, sym: info.symbol });
+  }, [info]);
 
   const chartW = width - 24;
   const chartH = Math.round(Math.min(500, Math.max(280, winH * 0.5)));   // a tall phone gets a taller chart
@@ -388,13 +409,15 @@ export default function TokenScreen() {
                     ) : frame ? null : chartWait}
                   </View>
                   {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR THE CROSSHAIR · DRAG AN AXIS · DATA BY COINGECKO</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR CROSSHAIR · DATA BY COINGECKO</Text>
                 </View>
               </Safe>
             </ScrollView>
             {/* HOLDERS */}
-            <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
-              <Safe name="The holders"><HoldersPage holders={holders} theme={theme} onPick={focusHolder} /></Safe>
+            <ScrollView ref={holdersScroll} style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}
+              onScroll={e => { holdersAt.current.y = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}
+              onLayout={e => { holdersAt.current.h = e.nativeEvent.layout.height; }}>
+              <Safe name="The holders"><HoldersPage holders={holders} mcap={+(info.market_cap || info.fdv) || 0} theme={theme} onScan={scanHolder} onShow={focusHolder} onReveal={revealHolder} /></Safe>
             </ScrollView>
             {/* SAFETY */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
@@ -449,6 +472,7 @@ export default function TokenScreen() {
         </Modal>
       )}
       {trade && <Safe name="Trading"><TradeSheet trade={trade} theme={theme} /></Safe>}
+      <WalletSheet w={listWal} onClose={() => setListWal(null)} />
     </View>
   );
 }
@@ -493,13 +517,96 @@ function Verdict({ res, head, theme }: { res: any; head: string; theme: Theme })
 
 /* ── HOLDERS: the three facts, the quality note, and the top wallets; a
    wallet picked here is lit on the map. */
-function HoldersPage({ holders, theme, onPick }: { holders: Holders | null; theme: Theme; onPick: (addr: string) => void }) {
+const GROUP_LETTERS = 'ABCDE';
+/** a short dollar figure for a holding: $3.4K, $812 */
+const holdUsd = (v: number) => (v >= 1000 ? DD.fmtLarge(v) : `$${Math.round(v)}`);
+
+/* One top wallet in the list. A tap rolls out a small panel under it, the
+   list staying where it is (decided 2026-12-08: a tap that threw the person
+   onto the map, the sheet gone, lost their place): what the wallet holds, its
+   group and its wires, then "Scan wallet" (the wallet's sheet over this one)
+   and "Show on map" (the sheet lowers, the map flies to the wallet and lights
+   it with its group). A second tap folds it away. */
+function HolderRow({ o, rank, top, group, groupPct, groupSize, links, mcap, open, onToggle, onScan, onShow, onReveal, theme }: {
+  o: any; rank: number; top: number; group: number; groupPct: number; groupSize: number; links: number; mcap: number;
+  open: boolean; onToggle: () => void; onScan: () => void; onShow: () => void; onReveal: (el: any) => void; theme: Theme;
+}) {
+  const box = useRef<any>(null);
+  /* once the row has rolled out (the layout transition is 180 ms) */
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => onReveal(box.current), 220);
+    return () => clearTimeout(t);
+  }, [open, onReveal]);
+  const tag = String(o.label || o.kind || '').trim();
+  const pct = +o.pct || 0;
+  const facts = [
+    mcap > 0 ? `holds ${holdUsd(pct / 100 * mcap)}` : '',
+    group >= 0 ? `group ${GROUP_LETTERS[group]}: ${groupSize} wallets, ${pc(groupPct)}` : 'in no group',
+    links > 0 ? `${links} link${links === 1 ? '' : 's'} on the map` : group >= 0 ? '' : 'no links on the map',
+  ].filter(Boolean).join(' · ');
+  return (
+    <Animated.View layout={LinearTransition.duration(180)} style={[st.holderBox, { borderColor: theme.line }, open && { backgroundColor: theme.dot }]}>
+      <View ref={box} collapsable={false}>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Wallet ${rank}, ${pc(pct)}`}
+        style={({ pressed }) => [st.holder, { opacity: pressed ? 0.6 : 1 }]}>
+        <Text style={[st.holderRank, { color: theme.faint, fontFamily: theme.mono }]}>{rank}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={st.holderTop}>
+            <Text style={[st.holderAddr, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{o.address.slice(0, 6)}…{o.address.slice(-4)}</Text>
+            {group >= 0 && <Text style={[st.holderGroup, { color: theme.ink, borderColor: theme.glassLine, fontFamily: theme.mono }]}>{GROUP_LETTERS[group]}</Text>}
+            {!!tag && <Text style={[st.holderTag, { color: theme.mute, borderColor: theme.hair }]} numberOfLines={1}>{tag}</Text>}
+          </View>
+          <View style={[st.holderTrack, { backgroundColor: theme.dot }]}>
+            <View style={[st.holderFill, { width: `${Math.max(2, pct / top * 100)}%`, backgroundColor: inkA(theme, 0.55) }]} />
+          </View>
+        </View>
+        <Text style={[st.holderPct, { color: theme.ink, fontFamily: theme.mono }]}>{pc(pct)}</Text>
+        <Text style={[st.holderChev, { color: theme.faint, transform: [{ rotate: open ? '180deg' : '0deg' }] }]}>⌄</Text>
+      </Pressable>
+      {open && (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} style={st.holderMore}>
+          <Text style={[st.holderFacts, { color: theme.mute, fontFamily: theme.mono }]}>{facts}</Text>
+          <View style={st.holderActs}>
+            <Pressable onPress={onScan} accessibilityRole="button" style={({ pressed }) => [st.holderAct, st.holderActMain, { backgroundColor: theme.ink, opacity: pressed ? 0.8 : 1 }]}>
+              <Text numberOfLines={1} style={[st.holderActTxt, { color: theme.bg }]}>Scan wallet</Text>
+            </Pressable>
+            <Pressable onPress={onShow} accessibilityRole="button" style={({ pressed }) => [st.holderAct, { borderColor: theme.glassLine, opacity: pressed ? 0.7 : 1 }]}>
+              <Text numberOfLines={1} style={[st.holderActTxt, { color: theme.ink }]}>Show on map</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+      </View>
+    </Animated.View>
+  );
+}
+
+/* ── HOLDERS: every wallet the map draws, each one tap from its actions. */
+function HoldersPage({ holders, mcap, theme, onScan, onShow, onReveal }: {
+  holders: Holders | null; mcap: number; theme: Theme; onScan: (addr: string) => void; onShow: (addr: string) => void; onReveal: (el: any) => void;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const d = holders && (holders.full || holders.base);
+  /* the map's own reading: its top wallets (the ones ranked past the bubble
+     cap only ride along to complete a group), its five groups, its wires */
+  const owners = useMemo(() => ((d && d.top_owners) || [] as any[]).filter((o: any) => o && !o.beyond && typeof o.address === 'string'), [d]);
+  const groups = useMemo(() => {
+    const m = new Map<string, number>();
+    ((d && d.clusters) || []).slice(0, 5).forEach((c: any, ci: number) => (c.members || []).forEach((a: string) => m.set(a, ci)));
+    return m;
+  }, [d]);
+  const linkCount = useMemo(() => {
+    const m = new Map<string, number>();
+    ((d && d.links) || []).forEach((l: any) => { [l.source, l.target].forEach((a: string) => m.set(a, (m.get(a) || 0) + 1)); });
+    return m;
+  }, [d]);
   if (!holders) return <Text style={[st.empty, { color: theme.mute }]}>No holder map for this chain yet.</Text>;
-  const d = holders.full || holders.base;
   if (!d) return <Text style={[st.empty, { color: theme.mute }]}>{holders.state === 'failed' ? (holders.note || 'Holder data is not available right now.') : 'Reading the holders…'}</Text>;
   const facts = holderFacts(holders);
-  const owners = ((d.top_owners || []) as any[]).filter(o => o && !o.beyond && typeof o.address === 'string').slice(0, 20);
-  const top = Math.max(0.0001, ...owners.map(o => +o.pct || 0));
+  const top = Math.max(0.0001, ...owners.map((o: any) => +o.pct || 0));
+  const clusters = (d.clusters || []).slice(0, 5);
+  const tap = (fn: () => void) => () => { Haptics.selectionAsync().catch(() => {}); fn(); };
   return (
     <View style={st.pagePad}>
       <View style={st.facts}>
@@ -511,23 +618,17 @@ function HoldersPage({ holders, theme, onPick }: { holders: Holders | null; them
         ))}
       </View>
       {!!d.quality_note && <Text style={[st.quality, { color: theme.mute }]}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
-      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono, marginTop: 18 }]}>TOP WALLETS · TAP ONE TO FIND IT ON THE MAP</Text>
-      {owners.map((o, i) => {
-        const tag = String(o.label || o.kind || '').trim();
+      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono, marginTop: 18 }]}>
+        {`TOP ${owners.length} WALLETS · EVERY ONE ON THE MAP${holders.full ? '' : ' · GROUPS ON THEIR WAY'}`}
+      </Text>
+      {owners.map((o: any, i: number) => {
+        const g = groups.has(o.address) ? groups.get(o.address)! : -1;
         return (
-          <Pressable key={o.address} onPress={() => onPick(o.address)} style={({ pressed }) => [st.holder, { borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={[st.holderRank, { color: theme.faint, fontFamily: theme.mono }]}>{i + 1}</Text>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={st.holderTop}>
-                <Text style={[st.holderAddr, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{o.address.slice(0, 6)}…{o.address.slice(-4)}</Text>
-                {!!tag && <Text style={[st.holderTag, { color: theme.mute, borderColor: theme.hair }]} numberOfLines={1}>{tag}</Text>}
-              </View>
-              <View style={[st.holderTrack, { backgroundColor: theme.dot }]}>
-                <View style={[st.holderFill, { width: `${Math.max(2, (+o.pct || 0) / top * 100)}%`, backgroundColor: inkA(theme, 0.55) }]} />
-              </View>
-            </View>
-            <Text style={[st.holderPct, { color: theme.ink, fontFamily: theme.mono }]}>{pc(+o.pct)}</Text>
-          </Pressable>
+          <HolderRow key={o.address} o={o} rank={o.rank || i + 1} top={top} group={g}
+            groupPct={g >= 0 ? +clusters[g].pct || 0 : 0} groupSize={g >= 0 ? (clusters[g].members || []).length : 0}
+            links={linkCount.get(o.address) || 0} mcap={mcap} open={open === o.address} theme={theme}
+            onToggle={tap(() => setOpen(open === o.address ? null : o.address))}
+            onScan={tap(() => onScan(o.address))} onShow={() => onShow(o.address)} onReveal={onReveal} />
         );
       })}
     </View>
@@ -759,8 +860,17 @@ const st = StyleSheet.create({
   factV: { fontSize: 17, fontWeight: '700' },
   factK: { fontSize: 11, lineHeight: 14 },
   quality: { fontSize: 13, lineHeight: 18, marginTop: 12 },
-  holder: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  holder: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   holderRank: { width: 18, fontSize: 11, textAlign: 'right' },
+  holderBox: { borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 14, marginHorizontal: -8, paddingHorizontal: 8 },
+  holderGroup: { fontSize: 10, fontWeight: '700', borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
+  holderChev: { fontSize: 14, width: 14, textAlign: 'center', marginTop: -6 },
+  holderMore: { paddingLeft: 30, paddingRight: 4, paddingBottom: 12, gap: 10 },
+  holderFacts: { fontSize: 10.5, lineHeight: 15 },
+  holderActs: { flexDirection: 'row', gap: 8 },
+  holderAct: { flex: 1, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  holderActMain: { borderWidth: 0 },
+  holderActTxt: { fontSize: 13.5, fontWeight: '600' },
   holderTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   holderAddr: { fontSize: 13, flexShrink: 1 },
   holderTag: { fontSize: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, flexShrink: 1 },
