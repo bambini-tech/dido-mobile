@@ -152,10 +152,16 @@ const DRIVER = `(function () {
       else loader.finish(function () { mount(data, st.info); });
     } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
   } };
-  /* A wallet picked from the holder list in the sheet: lit on the map, its card open with "scan wallet". */
+  /* "Show on map" in the sheet's holder list: the camera flies to the wallet,
+     framed with its group and wires, and lights them (the block's
+     focusWallet, webapp 2.13.0); an older block opens its card instead. */
   window.DIDO_MAP.focus = function (addr) {
-    try { var a = window.HM && window.HM.api(); if (a && a.openMenu) a.openMenu(addr); }
-    catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
+    try {
+      var a = window.HM && window.HM.api();
+      if (!a) return;
+      if (a.focusWallet) a.focusWallet(addr);
+      else if (a.openMenu) a.openMenu(addr);
+    } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
   };
   post({ t: 'ready' });
 })(); true;`;
