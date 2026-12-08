@@ -61,6 +61,7 @@ const MIN_BARS = 12, MAX_BARS = 400, START_BARS = 72;
 const Y_STRETCH = 0.006;     // price-axis drag: e^(px * this) per pixel
 const X_STRETCH = 0.006;     // time-axis drag
 const TICK_GAP = 74;         // the least room between two time labels, px
+const TAP_SLOP = 8;          // a double tap fails once the finger has moved this far, so a drag starts at once
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const PERIODS = [MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 4 * HOUR, 6 * HOUR, 12 * HOUR,
   DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY, 90 * DAY];
@@ -419,8 +420,13 @@ export function CandleChart({ frame, zones, theme, height, width, full = false, 
     count.value = withTiming(Math.min(START_BARS, Math.max(MIN_BARS, n)), { duration: 260 });
     end.value = withTiming(n - 1 + 2, { duration: 260 });
   };
+  /* A double tap gives up the moment the finger travels (TAP_SLOP): the
+     drag and the pinch wait for it to fail, and with no limit it only failed
+     when it timed out, half a second after the touch, so every drag started
+     late. */
   const reset = useTapGesture({
     numberOfTaps: 2,
+    maxDistance: TAP_SLOP,
     onActivate: () => { 'worklet'; latest(); goAuto(); },
   });
   const gesture = useExclusiveGestures(reset, scrub, useSimultaneousGestures(pinch, pan));
@@ -429,7 +435,7 @@ export function CandleChart({ frame, zones, theme, height, width, full = false, 
      around the middle of what is shown; double-tap to fit them again. From
      the drag's whole travel: the span it started with, stretched by
      e^(dy * Y_STRETCH), around the middle it started on. */
-  const axisFit = useTapGesture({ numberOfTaps: 2, onActivate: () => { 'worklet'; goAuto(); } });
+  const axisFit = useTapGesture({ numberOfTaps: 2, maxDistance: TAP_SLOP, onActivate: () => { 'worklet'; goAuto(); } });
   const stretch = (dy: number) => {
     'worklet';
     const mid = (sLo.value + sHi.value) / 2;
@@ -448,7 +454,7 @@ export function CandleChart({ frame, zones, theme, height, width, full = false, 
 
   /* The time axis: drag right to widen the candles, left to fit more in,
      the newest candle held where it is; double-tap for the latest view. */
-  const timeFit = useTapGesture({ numberOfTaps: 2, onActivate: () => { 'worklet'; latest(); } });
+  const timeFit = useTapGesture({ numberOfTaps: 2, maxDistance: TAP_SLOP, onActivate: () => { 'worklet'; latest(); } });
   const timeDrag = usePanGesture({
     maxPointers: 1,
     activeOffsetX: [-4, 4],

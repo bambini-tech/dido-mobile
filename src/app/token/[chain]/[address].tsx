@@ -14,7 +14,7 @@ import { ActivityIndicator, BackHandler, Modal, Pressable, ScrollView, Share, St
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { DD, type Frame } from '../../../engine';
@@ -106,11 +106,30 @@ function checksOf(holders: Holders | null): Check[] {
   return out;
 }
 
+/* The screen's slide in comes first. What is not seen at once (the holder
+   map's web view, the four pages beside the chart) is built once the slide
+   has finished, so the screen follows the finger from its first frame; a
+   phone that never reports the end of the slide gets them after SETTLE_MS. */
+const SETTLE_MS = 550;
+function useSettled() {
+  const navigation = useNavigation();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (settled) return;
+    const done = () => setSettled(true);
+    const t = setTimeout(done, SETTLE_MS);
+    const off = (navigation as any).addListener?.('transitionEnd', (e: any) => { if (!(e && e.data && e.data.closing)) done(); });
+    return () => { clearTimeout(t); if (typeof off === 'function') off(); };
+  }, [settled, navigation]);
+  return settled;
+}
+
 export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height: winH } = useWindowDimensions();
+  const settled = useSettled();
   useWatch(); // re-render when the star changes
   const [head, setHead] = useState<{ pair: any; info: any } | null>(null);
   const [read, setRead] = useState<Read | null>(null);
@@ -313,11 +332,14 @@ export default function TokenScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <Safe name="The water"><Water tint={tint} /></Safe>
+      {/* the water and the map hold still while they are covered (the sheet
+          raised over them, the full-screen chart open): every frame goes to
+          what is in front */}
+      <Safe name="The water"><Water tint={tint} still={stop > 0 || chartFull} /></Safe>
 
       {/* the ground: the holder map, from under the band to the sheet's peek */}
       <View collapsable={false} style={[st.ground, { top: barBottom + 2, bottom: peekV + 4 }]}>
-        {info && <Safe name="The holder map"><MapGround info={info} holders={holders} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} cmd={mapCmd} /></Safe>}
+        {info && settled && <Safe name="The holder map"><MapGround info={info} holders={holders} token={{ chain: info.chain, address: info.address, symbol: info.symbol }} cmd={mapCmd} still={stop > 0 || chartFull} /></Safe>}
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {err && (
           <Glass solid style={st.errBox} radius={20}>
@@ -417,19 +439,19 @@ export default function TokenScreen() {
             <ScrollView ref={holdersScroll} style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}
               onScroll={e => { holdersAt.current.y = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}
               onLayout={e => { holdersAt.current.h = e.nativeEvent.layout.height; }}>
-              <Safe name="The holders"><HoldersPage holders={holders} mcap={+(info.market_cap || info.fdv) || 0} theme={theme} onScan={scanHolder} onShow={focusHolder} onReveal={revealHolder} /></Safe>
+              {settled && <Safe name="The holders"><HoldersPage holders={holders} mcap={+(info.market_cap || info.fdv) || 0} theme={theme} onScan={scanHolder} onShow={focusHolder} onReveal={revealHolder} /></Safe>}
             </ScrollView>
             {/* SAFETY */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
-              <Safe name="The safety checks"><SafetyPage checks={checks} holders={holders} theme={theme} /></Safe>
+              {settled && <Safe name="The safety checks"><SafetyPage checks={checks} holders={holders} theme={theme} /></Safe>}
             </ScrollView>
             {/* POOL */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
-              <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>
+              {settled && <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>}
             </ScrollView>
             {/* PLAN */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
-              {res ? (
+              {!settled ? null : res ? (
                 <>
                   {v && <Safe name="The verdict"><Verdict res={res} head={v.head} theme={theme} /></Safe>}
                   {v && <Safe name="The ladder"><Ladder res={res} info={info} h={v.h} body={v.body} theme={theme} /></Safe>}
@@ -443,7 +465,9 @@ export default function TokenScreen() {
       )}
 
       {info && (
-        <Modal visible={chartFull} animationType="fade" onRequestClose={() => setChartFull(false)} statusBarTranslucent>
+        /* no fade: the full chart is there on the next frame. Its height is
+           measured once and kept, so a second opening draws it at once */
+        <Modal visible={chartFull} animationType="none" onRequestClose={() => setChartFull(false)} statusBarTranslucent>
           <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
             <Water />
             <View style={[st.fullTop, { paddingTop: insets.top + WIN.inset, paddingRight: WIN.btn + WIN.inset + 8 }]}>

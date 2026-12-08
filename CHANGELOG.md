@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.13.1] - 2026-12-08
+
+### Fixed
+- **The chart follows the finger from the first move.** A drag or a pinch
+  on the chart, and a drag on either axis, waited for the double tap (back
+  to the latest candles, or fit the axis) to give up, which happened only
+  when it timed out, half a second after the touch. The double tap now
+  gives up as soon as the finger travels 8 px, so the chart moves at once;
+  double tap, hold for the crosshair and the axis drags work as before.
+- **A tap on a bubble in the field shows its card at once.** It waited
+  240 ms to rule out a double tap. The card now shows on the first tap, and
+  a second tap on the same place within 300 ms still opens the token (or
+  flies in, on open water).
+- **A token opens without a stutter.** The holder map's web view and the
+  Holders, Safety, Pool and Plan pages were built during the screen's slide
+  in, on the same frames as the chart. The slide and the chart come first
+  now; the map and the four pages follow as soon as the slide has finished.
+- **The chart gets every frame while the map is covered.** With the sheet
+  raised, or the chart full screen, the holder map and the water behind
+  them kept animating. Both now hold still while covered and carry on where
+  they stopped when the sheet lowers. (The map's page is unchanged: the app
+  holds its animation frames from outside.)
+- **The full-screen chart opens at once**, without the fade, and a second
+  opening draws it straight away at the height it measured the first time.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added

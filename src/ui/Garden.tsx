@@ -27,6 +27,7 @@ const clamp = (v: number, a: number, b: number) => { 'worklet'; return Math.max(
 const LIT_OVER = 1.6, KMAX = 7, KMAX_FULL = 14, FAINT_MAX = 320, FAINT_MAX_FULL = 900;
 const FAINT_MIN_R = 1.8;
 const LIT_MIN_S = 0.85;         // a pick keeps a size a thumb can find on a phone         // a let-go token stays a visible dot on a phone's scale
+const DOUBLE_MS = 300, DOUBLE_SLOP = 28;   // two taps this close in time and place are a double tap
 const NAMES_MAX = 220;           // names drawn in the full-screen field, the deepest pools first
 const litR = (n: GNode) => 1.35 * (6 + 4.5 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6));
 const faintR = (n: GNode) => 2.5 + 2.2 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6);
@@ -216,7 +217,16 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     return best;
   };
   const screenOf = (p: Placed) => ({ x: (p.x - cx.value) * k.value + width / 2, y: (p.y - cy.value) * k.value + height / 2 });
+  /* The card shows on the first tap, at once: a second tap on the same
+     place within DOUBLE_MS is the double tap (open the bubble, or fly in on
+     open water). A double-tap recogniser made every single tap wait for it
+     to fail first. */
+  const last = useRef({ t: 0, x: 0, y: 0 });
   const tapAt = (px: number, py: number) => {
+    const now = Date.now(), L = last.current;
+    const twice = now - L.t < DOUBLE_MS && Math.hypot(px - L.x, py - L.y) < DOUBLE_SLOP;
+    last.current = { t: twice ? 0 : now, x: px, y: py };
+    if (twice) { dblAt(px, py); return; }
     const best = hit(px, py);
     if (!best) { selRef.current = null; setSel(null); onPeek(null); return; }
     Haptics.selectionAsync().catch(() => {});
@@ -269,9 +279,8 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
       cx.value = withDecay({ velocity: -e.velocityX / k.value, deceleration: 0.994, clamp: [hw, Math.max(hw, width - hw)] });
       cy.value = withDecay({ velocity: -e.velocityY / k.value, deceleration: 0.994, clamp: [hh, Math.max(hh, height - hh)] });
     });
-  const tap = Gesture.Tap().maxDuration(260).onEnd((e, ok) => { 'worklet'; if (ok) scheduleOnRN(tapAt, e.x, e.y); });
-  const dbl = Gesture.Tap().numberOfTaps(2).maxDelay(240).onEnd((e, ok) => { 'worklet'; if (ok) scheduleOnRN(dblAt, e.x, e.y); });
-  const gesture = Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(dbl, tap));
+  const tap = Gesture.Tap().maxDuration(260).maxDistance(12).onEnd((e, ok) => { 'worklet'; if (ok) scheduleOnRN(tapAt, e.x, e.y); });
+  const gesture = Gesture.Simultaneous(pinch, pan, tap);
 
   return (
     <GestureDetector gesture={gesture}>
