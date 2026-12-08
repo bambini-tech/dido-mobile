@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.1] - 2026-12-08
+
+### Fixed
+- **The chart follows the finger from the first move.** A drag or a pinch
+  on the chart, and a drag on either axis, waited for the double tap (back
+  to the latest candles, or fit the axis) to give up, which happened only
+  when it timed out, half a second after the touch. The double tap now
+  gives up as soon as the finger travels 8 px, so the chart moves at once;
+  double tap, hold for the crosshair and the axis drags work as before.
+- **A tap on a bubble in the field shows its card at once.** It waited
+  240 ms to rule out a double tap. The card now shows on the first tap, and
+  a second tap on the same place within 300 ms still opens the token (or
+  flies in, on open water).
+
 ## [0.12.0] - 2026-12-08
 
 ### Added
