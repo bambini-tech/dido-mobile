@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.12.1] - 2026-12-08
+## [0.13.1] - 2026-12-08
 
 ### Fixed
 - **The chart follows the finger from the first move.** A drag or a pinch
@@ -13,6 +13,20 @@
   240 ms to rule out a double tap. The card now shows on the first tap, and
   a second tap on the same place within 300 ms still opens the token (or
   flies in, on open water).
+
+## [0.13.0] - 2026-12-08
+
+### Added
+- **Copy a wallet's address in one tap.** The wallet sheet's head has a
+  **COPY** chip beside ↻ and ✕; it fills and reads "✓ COPIED" for two
+  seconds, with a light haptic. A tap on the address itself copies it too,
+  and a long press shares it (a tap used to open the share sheet).
+
+### Changed
+- The wallet sheet's head is two lines: the label with COPY and ↻ on the
+  close button's line, then the full address across the width, so a
+  Solana address stays readable instead of shrinking beside the buttons.
+- `expo-clipboard` (~58.0.4) is a new dependency.
 
 ## [0.12.0] - 2026-12-08
 
