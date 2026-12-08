@@ -7,14 +7,13 @@
  * cluster scan timed out. The reads run natively and the answers are handed to
  * the page, which never touches the network. A failure says what failed. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { WalletSheet, type WalletAsk } from './WalletPane';
 import { BOT_API } from '../data/config';
 import { EVM_RE, SOL_RE } from '../state/book';
-import { Glass, Pill } from './glass';
 import { FullButton, WIN } from './Window';
 import { Water } from './Water';
 import { theme } from './theme';
@@ -92,6 +91,8 @@ export function useHolders(info: any | null): Holders | null {
 const DRIVER = `(function () {
   var stage = document.getElementById('stage'), loader = null, inited = false, mounted = false, last = null;
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  /* a held finger moves the map, never selects its text (Android's Copy / Web search bar) */
+  try { var ns = document.createElement('style'); ns.textContent = 'html,body,#stage,#stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'; document.head.appendChild(ns); } catch (e) {}
   window.onerror = function (msg, src, line) { post({ t: 'error', msg: String(msg) + (line ? ' @' + line : '') }); };
   function note(text) { stage.innerHTML = '<p class="mono" style="padding:24px;text-align:center;line-height:1.6">' + String(text).replace(/[&<>]/g, '') + '</p>'; }
   /* the group pills read "A · 11.3%": the block writes "cluster A", the pill keeps the letter */
@@ -151,39 +152,33 @@ const DRIVER = `(function () {
       else loader.finish(function () { mount(data, st.info); });
     } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
   } };
-  /* Inside the scrolling token page (host side; the map block is untouched):
-     one finger up or down scrolls the page, sideways moves the map. Android
-     gives a vertical drag to the page and cancels it here; a cancelled press
-     is never a tap (the map would read it as one and open a wallet's card). */
-  window.addEventListener('pointercancel', function (e) {
-    try {
-      var t = e.target;
-      if (t && t.dispatchEvent && window.PointerEvent) t.dispatchEvent(new PointerEvent('pointermove', { pointerId: e.pointerId, clientX: e.clientX + 6, clientY: e.clientY, bubbles: true }));
-    } catch (err) {}
-  }, true);
-  /* Two fingers on the map: the app keeps the page still until they lift,
-     so a pinch zooms the map instead of scrolling the page. */
-  var fingers = 0, held = false;
-  function hold(on) { if (on !== held) { held = on; post({ t: 'hold', on: on }); } }
-  window.addEventListener('pointerdown', function () { fingers++; if (fingers >= 2) hold(true); }, true);
-  function lift() { fingers = Math.max(0, fingers - 1); if (!fingers) hold(false); }
-  window.addEventListener('pointerup', lift, true);
-  window.addEventListener('pointercancel', lift, true);
+  /* A wallet picked from the holder list in the sheet: lit on the map, its card open with "scan wallet". */
+  window.DIDO_MAP.focus = function (addr) {
+    try { var a = window.HM && window.HM.api(); if (a && a.openMenu) a.openMenu(addr); }
+    catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
+  };
   post({ t: 'ready' });
 })(); true;`;
 
-function MapView({ info, holders, interactive, onError, onWallet }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void }) {
+export type MapCmd = { focus: (addr: string) => void };
+
+function MapView({ info, holders, interactive, onError, onWallet, cmd }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void; cmd?: React.MutableRefObject<MapCmd | null> }) {
   const ref = useRef<any>(null);
   const [ready, setReady] = useState(false);
-  const [held, setHeld] = useState(false);   // two fingers on the map: the page keeps still
   const feed = useMemo(() => JSON.stringify({ ...holders, info }), [holders, info]);
   useEffect(() => {
     if (ready) ref.current?.injectJavaScript(`window.DIDO_MAP && window.DIDO_MAP.feed(${feed}); true;`);
   }, [ready, feed]);
+  useEffect(() => {
+    if (!cmd) return;
+    cmd.current = { focus: (addr: string) => {
+      if (EVM_RE.test(addr) || SOL_RE.test(addr)) ref.current?.injectJavaScript(`window.DIDO_MAP && window.DIDO_MAP.focus && window.DIDO_MAP.focus(${JSON.stringify(addr)}); true;`);
+    } };
+    return () => { cmd.current = null; };
+  }, [cmd]);
   const onMessage = (e: WebViewMessageEvent) => {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') setReady(true);
-    else if (m.t === 'hold') setHeld(!!m.on);
     else if (m.t === 'wallet' && typeof m.addr === 'string' && (EVM_RE.test(m.addr) || SOL_RE.test(m.addr))) onWallet(m.addr);
     else if (m.t === 'error') onError(String(m.msg || 'the holder map failed'));
   };
@@ -203,7 +198,6 @@ function MapView({ info, holders, interactive, onError, onWallet }: { info: any;
       domStorageEnabled={false}
       setSupportMultipleWindows={false}
       scrollEnabled={false}
-      nestedScrollEnabled={held}
       overScrollMode="never"
       style={{ flex: 1, backgroundColor: 'transparent' }}
       containerStyle={{ backgroundColor: 'transparent' }}
@@ -222,62 +216,54 @@ function stateLine(h: Holders) {
   return null;
 }
 
-/* The holder pane opens the token screen: the real map, DigitalDon's one
-   implementation, live in the page and first on it, with the chart below
-   (decided 2026-12-07: the cluster view is one of DiDo's highlights). A drag on the map moves the map, as on dido.surf; the page scrolls
-   from anywhere else, so the map takes at most about half the screen and
-   always leaves room under it. Under the map, three facts in plain words and
-   the holder-quality note; ⤢ opens the same map on the whole screen. */
-const pc = (v: any) => (typeof v === 'number' && isFinite(v) ? `${v >= 10 ? Math.round(v) : v.toFixed(1)}%` : '–');
+export const pc = (v: any) => (typeof v === 'number' && isFinite(v) ? `${v >= 10 ? Math.round(v) : v.toFixed(1)}%` : '–');
 
-export function HolderPane({ info, holders, height, token }: { info: any; holders: Holders | null; height: number; token?: { chain: string; address: string; symbol?: string } }) {
+/** The three facts under the map, in plain words. */
+export function holderFacts(holders: Holders | null): [string, string][] {
+  const d = holders && (holders.full || holders.base);
+  if (!d) return [];
+  return [
+    ['top 10 wallets hold', pc(d.top10_pct)],
+    ['largest wallet', pc(d.largest_wallet_pct)],
+    ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders!.full ? '0%' : '…'],
+  ];
+}
+
+/* The map as the token page's ground (decided 2026-12-07, concept "map
+   ground + sheet"): DigitalDon's one implementation, live, filling the screen
+   between the token's band and the sheet. A drag moves the map, a pinch zooms
+   it, a bubble opens its wallet's card with "scan wallet". Its window's
+   full-screen button (ui/Window.tsx) opens the same map over the whole
+   screen, without the sheet. */
+export function MapGround({ info, holders, token, cmd }: { info: any; holders: Holders | null; token?: { chain: string; address: string; symbol?: string }; cmd?: React.MutableRefObject<MapCmd | null> }) {
   const [open, setOpen] = useState(false);
-  /* a wallet scanned from the map: the full-screen map closes, the wallet screen opens over the token */
+  /* a wallet scanned from the map opens as a sheet over the page, the map
+     (full screen or not) left as it was under it: closing the sheet comes
+     back to the same view, ready for the next wallet (0.11.0) */
+  const [wal, setWal] = useState<WalletAsk | null>(null);
   const scan = (addr: string) => {
     Haptics.selectionAsync().catch(() => {});
-    setOpen(false);
-    router.push({ pathname: '/wallet/[address]', params: { address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' } });
+    setWal({ address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' });
   };
   const [err, setErr] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
-  if (!info || !holders) return null;
-  const d = holders.full || holders.base;
-  const line = err || stateLine(holders);
-  const facts = d ? [
-    ['top 10 wallets hold', pc(d.top10_pct)],
-    ['largest wallet', pc(d.largest_wallet_pct)],
-    ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders.full ? '0%' : '…'],
-  ] : [];
-  const full = () => setOpen(true);
+  if (!info) return null;
+  const line = err || (holders ? stateLine(holders) : 'no holder map for this chain yet');
   return (
-    <>
-      <Glass style={s.pane} radius={24}>
-        <View style={s.head}>
-          <Text style={s.title}>WHO HOLDS IT</Text>
-          {line ? <Text style={s.state} numberOfLines={1}>{line}</Text> : <View style={{ flex: 1 }} />}
-        </View>
-        <FullButton onPress={full} />
-        <View style={{ height }}>
-          <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />
-        </View>
-        {d && (
-          <View style={s.facts}>
-            {facts.map(([k, v]) => (
-              <View key={k} style={s.fact}>
-                <Text style={s.factV}>{v}</Text>
-                <Text style={s.factK} numberOfLines={2}>{k}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-        {!!(d && d.quality_note) && <Text style={s.note} numberOfLines={2}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
-        <Text style={s.legend}>Each bubble is a wallet, sized by what it holds. Swipe sideways to move the map, pinch to zoom, tap a wallet for its story. A ring joins wallets funded from the same place: likely one owner.</Text>
-      </Glass>
+    <View style={s.ground}>
+      <View style={s.head}>
+        <Text style={s.title}>WHO HOLDS IT</Text>
+        {line ? <Text style={s.state} numberOfLines={1}>{line}</Text> : <View style={{ flex: 1 }} />}
+      </View>
+      {holders && <FullButton onPress={() => setOpen(true)} />}
+      <View style={{ flex: 1 }}>
+        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} cmd={cmd} />}
+      </View>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
           <Water />
           <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom }}>
-            {open && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />}
+            {open && holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />}
           </View>
           <FullButton open top={insets.top + WIN.inset} onPress={() => setOpen(false)} />
           <View style={[s.bar, { top: insets.top + WIN.inset, height: WIN.btn, right: WIN.btn + WIN.inset * 2 }]}>
@@ -287,22 +273,18 @@ export function HolderPane({ info, holders, height, token }: { info: any; holder
             </View>
             {!!line && <Text style={s.state} numberOfLines={1}>{line}</Text>}
           </View>
+          {open && <WalletSheet w={wal} onClose={() => setWal(null)} />}
         </View>
       </Modal>
-    </>
+      {!open && <WalletSheet w={wal} onClose={() => setWal(null)} />}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  pane: { marginHorizontal: 12, marginTop: 8, paddingBottom: 14, overflow: 'hidden' },
-  facts: { flexDirection: 'row', marginHorizontal: 14, marginTop: 10, gap: 8 },
-  fact: { flex: 1, borderRadius: 14, backgroundColor: theme.dot, paddingVertical: 10, paddingHorizontal: 10, gap: 2 },
-  factV: { color: theme.ink, fontFamily: theme.mono, fontSize: 17, fontWeight: '700' },
-  factK: { color: theme.mute, fontSize: 11, lineHeight: 14 },
-  note: { color: theme.mute, fontSize: 12.5, lineHeight: 17, marginHorizontal: 14, marginTop: 10 },
-  legend: { color: theme.faint, fontSize: 11, lineHeight: 15, marginHorizontal: 14, marginTop: 10 },
+  ground: { flex: 1 },
   // the title row is centred on the full-screen button (ui/Window.tsx)
-  head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: WIN.btn + WIN.inset + 8, marginTop: WIN.inset, height: WIN.btn, marginBottom: 4, gap: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: WIN.btn + WIN.inset + 8, marginTop: WIN.inset, height: WIN.btn, gap: 10 },
   title: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
   state: { color: theme.faint, fontFamily: theme.mono, fontSize: 10, flexShrink: 1, flex: 1, textAlign: 'right' },
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },

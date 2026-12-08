@@ -58,4 +58,23 @@ const w = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: theme.paneSolid, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine,
   },
+  closeBox: { width: 14, height: 14, alignItems: 'center', justifyContent: 'center' },
+  closeBar: { position: 'absolute', width: 16, height: 1.6, borderRadius: 1, backgroundColor: theme.ink },
 });
+
+/** A sheet's close control (the wallet sheet): the window button's shape in
+ * the same top-right corner, an ✕ drawn from two strokes. */
+export function CloseButton({ onPress, top = WIN.inset, style }: { onPress: () => void; top?: number; style?: StyleProp<ViewStyle> }) {
+  const bar = (deg: number) => <View style={[w.closeBar, { transform: [{ rotate: `${deg}deg` }] }]} />;
+  return (
+    <Pressable
+      onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress(); }}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      style={({ pressed }) => [w.btn, { top, opacity: pressed ? 0.65 : 1 }, style]}>
+      <View style={w.closeBox}>{bar(45)}{bar(-45)}</View>
+    </Pressable>
+  );
+}
+

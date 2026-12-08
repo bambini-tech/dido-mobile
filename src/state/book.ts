@@ -187,11 +187,14 @@ async function basis(q: string, me: number) {
  *  every chain, value, then the cost basis when the bot has booked it), but
  *  never saved and never added to the person's own portfolio. `on` gets each
  *  step; `alive` says whether the screen still wants it. */
-export async function readWallet(a: string, fresh: boolean, on: (p: { scan: Scan | null; busy: boolean; err: string }) => void, alive: () => boolean) {
+/** `token`: the token a wallet was opened from (its holder map). The scan
+ * prices it first, so a wallet of thousands of tokens still shows it. */
+export async function readWallet(a: string, fresh: boolean, on: (p: { scan: Scan | null; busy: boolean; err: string }) => void, alive: () => boolean, token?: string) {
   const v = a.trim();
   if (!EVM_RE.test(v) && !SOL_RE.test(v)) { on({ scan: null, busy: false, err: 'That is not a wallet address DiDo can read.' }); return; }
   await loadBook();   // the person's trusted tokens apply here too
-  const q = `address=${encodeURIComponent(v)}`;
+  const t = (token || '').trim();
+  const q = `address=${encodeURIComponent(v)}${EVM_RE.test(t) || SOL_RE.test(t) ? `&token=${encodeURIComponent(t)}` : ''}`;
   on({ scan: null, busy: true, err: '' });
   let scan: Scan | null = null;
   try {
