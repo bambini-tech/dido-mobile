@@ -37,11 +37,11 @@ const PACE = 0.045;              // DiDo: 0.010 * 0.15 per 33 ms frame
 const rgb = (h: string) => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
 const lift = (c: number[]) => c.map(x => x + (255 - x) * 0.3);   // DiDo's dark lift of a token colour
 
-export function Water({ tint }: { tint?: [string, string?] | null }) {
+export function Water({ tint, still = false }: { tint?: [string, string?] | null; /** hold the light still: it is covered */ still?: boolean }) {
   const { width, height } = useWindowDimensions();
   const w = Math.max(1, Math.round(width * SMALL)), h = Math.max(1, Math.round(height * SMALL));
   const fx = waterEffect();
-  const clock = useLiveClock();
+  const clock = useLiveClock(!still);
   const t0 = useMemo(() => Math.random() * 10, []);
   const ok = !!tint && /^#[0-9a-f]{6}$/i.test(tint[0] || '');
   const c1 = ok ? lift(rgb(tint![0]!)) : WATER.rgb;
