@@ -19,7 +19,7 @@ import { useWatch } from '../state/watch';
 import { useRecent } from '../state/recent';
 import { loadBook, readBook, bookState, useBook } from '../state/book';
 import { IS_SEEKER } from '../state/device';
-import { TokenLogo } from '../ui/bits';
+import { TokenLogo, grp } from '../ui/bits';
 import { Garden } from '../ui/Garden';
 import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } from '../ui/field';
 import { Glass, Label, Mark, Pill } from '../ui/glass';
@@ -157,7 +157,7 @@ function Wallet() {
   }, []));
   const s = b.scan, has = !!(b.evm || b.sol);
   const pl = s && s.pnl ? s.pnl.pct : null;
-  const v = s ? (s.total >= 1e6 ? DD.fmtLarge(s.total) : `$${Math.round(s.total).toLocaleString()}`) : '';
+  const v = s ? (s.total >= 1e6 ? DD.fmtLarge(s.total) : `$${grp(s.total)}`) : '';
   return (
     <Pressable onPress={() => { tap(); router.push('/portfolio'); }} style={({ pressed }) => [st.wal, { opacity: pressed ? 0.8 : 1 }]}>
       <View style={st.walIcon}><View style={st.walFlap} /></View>

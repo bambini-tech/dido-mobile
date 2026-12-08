@@ -9,13 +9,13 @@ import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DD } from '../engine';
 import { setTrust, type Row, type Scan } from '../state/book';
-import { ChainTag, TokenLogo } from './bits';
+import { ChainTag, TokenLogo, grp } from './bits';
 import { openToken, tapFeel } from './field';
 import { Glass, Label, Pill } from './glass';
 import { inkA, theme } from './theme';
 
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
-export const usd = (v: number) => (v >= 1e6 ? DD.fmtLarge(v) : `$${v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(2)}`);
+export const usd = (v: number) => (v >= 1e6 ? DD.fmtLarge(v) : `$${v >= 100 ? grp(v) : v.toFixed(2)}`);
 const amt = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 

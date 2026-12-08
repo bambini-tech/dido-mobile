@@ -11,7 +11,7 @@ import { Linking, Modal, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { WalletSheet, type WalletAsk } from './WalletPane';
 import { BOT_API } from '../data/config';
 import { EVM_RE, SOL_RE } from '../state/book';
 import { FullButton, WIN } from './Window';
@@ -91,6 +91,8 @@ export function useHolders(info: any | null): Holders | null {
 const DRIVER = `(function () {
   var stage = document.getElementById('stage'), loader = null, inited = false, mounted = false, last = null;
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  /* a held finger moves the map, never selects its text (Android's Copy / Web search bar) */
+  try { var ns = document.createElement('style'); ns.textContent = 'html,body,#stage,#stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'; document.head.appendChild(ns); } catch (e) {}
   window.onerror = function (msg, src, line) { post({ t: 'error', msg: String(msg) + (line ? ' @' + line : '') }); };
   function note(text) { stage.innerHTML = '<p class="mono" style="padding:24px;text-align:center;line-height:1.6">' + String(text).replace(/[&<>]/g, '') + '</p>'; }
   /* the group pills read "A · 11.3%": the block writes "cluster A", the pill keeps the letter */
@@ -235,11 +237,13 @@ export function holderFacts(holders: Holders | null): [string, string][] {
    screen, without the sheet. */
 export function MapGround({ info, holders, token, cmd }: { info: any; holders: Holders | null; token?: { chain: string; address: string; symbol?: string }; cmd?: React.MutableRefObject<MapCmd | null> }) {
   const [open, setOpen] = useState(false);
-  /* a wallet scanned from the map: the full-screen map closes, the wallet screen opens over the token */
+  /* a wallet scanned from the map opens as a sheet over the page, the map
+     (full screen or not) left as it was under it: closing the sheet comes
+     back to the same view, ready for the next wallet (0.11.0) */
+  const [wal, setWal] = useState<WalletAsk | null>(null);
   const scan = (addr: string) => {
     Haptics.selectionAsync().catch(() => {});
-    setOpen(false);
-    router.push({ pathname: '/wallet/[address]', params: { address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' } });
+    setWal({ address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' });
   };
   const [err, setErr] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -269,8 +273,10 @@ export function MapGround({ info, holders, token, cmd }: { info: any; holders: H
             </View>
             {!!line && <Text style={s.state} numberOfLines={1}>{line}</Text>}
           </View>
+          {open && <WalletSheet w={wal} onClose={() => setWal(null)} />}
         </View>
       </Modal>
+      {!open && <WalletSheet w={wal} onClose={() => setWal(null)} />}
     </View>
   );
 }

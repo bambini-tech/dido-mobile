@@ -1,9 +1,9 @@
 /* The token: DiDo's token page for a thumb (decided 2026-12-07, concept "map
  * ground + sheet"). The live holder map is the ground of the screen, under
- * the token's band; a sheet rests over it at its peek with what a first look
- * wants (DiDo's verdict, the score, the price, Buy and Sell). Drag the sheet
- * up for more, by half or to the top, and swipe sideways through its pages:
- * the chart, the holders, the safety checks, the pool, the plan. The water
+ * the token's band; a sheet rests over it at its peek with the price, the
+ * market cap, Buy and Sell. Drag the sheet up for more, by half or to the
+ * top, and swipe sideways through its pages: the chart, the holders, the
+ * safety checks, the pool, and the plan, which opens on DiDo's verdict. The water
  * takes the token's own colours. The engine is DigitalDon's own, so every
  * figure here matches the bot, the Web Analyzer and DiDo for the same token.
  * Each part sits in its own boundary: a part that fails shows its error, not
@@ -36,7 +36,7 @@ import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
 import { setTokenOnScreen, tradesChain } from '../../../trade';
-import { useTrade, useWallet } from '../../../trade/useTrade';
+import { useTrade } from '../../../trade/useTrade';
 
 const TFS = Object.keys(TIMEFRAMES) as Timeframe[];
 const PAGES = ['chart', 'holders', 'safety', 'pool', 'plan'] as const;
@@ -168,7 +168,6 @@ export default function TokenScreen() {
 
   /* Trading: DiDo's trade code reads the token on screen through its HOST. */
   const trade = useTrade();
-  const wallet = useWallet();
   useEffect(() => { setTokenOnScreen(read); }, [read, trade]);
   useEffect(() => () => setTokenOnScreen(null), []);
   const canTrade = !!(trade && trade.enabled() && read && read.res && tradesChain(String(read.pair.chainId)));
@@ -273,8 +272,10 @@ export default function TokenScreen() {
   }, []);
 
   const chartW = width - 24;
-  const chartH = 280;
+  const chartH = Math.round(Math.min(500, Math.max(280, winH * 0.5)));   // a tall phone gets a taller chart
   const [chartFull, setChartFull] = useState(false);
+  /* price × supply = market cap: the crosshair reads a candle's MC from its price */
+  const supply = info && +info.price_usd > 0 && +(info.market_cap || info.fdv) > 0 ? +(info.market_cap || info.fdv) / +info.price_usd : null;
   const [fullH, setFullH] = useState(0);
   /* the timeframes and the waiting state, shared by the chart in the sheet and full screen */
   const tfPills = TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />);
@@ -339,34 +340,8 @@ export default function TokenScreen() {
         <Sheet top={sheetTop} height={sheetH} stops={stops} index={stop} onIndex={setStop} y={y}
           head={
             <>
-              {/* the peek: what a first look wants */}
+              {/* the peek: the price and the market cap over Buy and Sell; DiDo's verdict is on the Plan page */}
               <View onLayout={e => setPeekH(Math.ceil(e.nativeEvent.layout.height))} style={st.peek}>
-                <View style={st.peekRow}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={st.kickRow}>
-                      <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>IN SHORT</Text>
-                      {wallet && <Text style={[st.who, { color: theme.faint, fontFamily: theme.mono }]} numberOfLines={1}>{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</Text>}
-                    </View>
-                    {v ? (
-                      <>
-                        <Text style={[st.verdict, { color: theme.ink }]} numberOfLines={1}>{v.head}</Text>
-                        <Text style={[st.scoreLine, { color: theme.mute }]} numberOfLines={1}>
-                          {res.native ? res.nativeBadge : `Score ${res.score} of 100 · ${res.score >= 55 ? 'over the 55 a buy needs' : 'a buy starts at 55'}`}
-                        </Text>
-                      </>
-                    ) : read ? (
-                      <>
-                        <Text style={[st.verdict, { color: theme.ink }]} numberOfLines={1}>No score yet</Text>
-                        <Text style={[st.scoreLine, { color: theme.mute }]} numberOfLines={2}>{read.note || 'Too little history to read.'}</Text>
-                      </>
-                    ) : err ? (
-                      <Text style={[st.scoreLine, { color: theme.mute, marginTop: 6 }]} numberOfLines={2}>The read stopped. Try again above.</Text>
-                    ) : (
-                      <View style={st.reading}><ActivityIndicator size="small" color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>
-                    )}
-                  </View>
-                  {res && <Ring score={res.score} theme={theme} />}
-                </View>
                 <View style={st.pxRow}>
                   <Text style={[st.pxBig, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{DD.fmtPrice(info.price_usd)}</Text>
                   <Change pct={info.price_change_24h} theme={theme} size={13} />
@@ -382,8 +357,6 @@ export default function TokenScreen() {
                       <Text style={[st.tradeTxt, { color: theme.ink }]}>Sell</Text>
                     </Pressable>
                   </View>
-                ) : v ? (
-                  <Text style={[st.peekBody, { color: theme.mute }]} numberOfLines={3}>{v.body}</Text>
                 ) : null}
               </View>
               {/* the pages' tabs: tap one, or swipe the pages under them */}
@@ -411,11 +384,11 @@ export default function TokenScreen() {
                   <FullButton onPress={() => setChartFull(true)} />
                   <View style={{ height: chartH }}>
                     {frame && !chartFull ? (
-                      <CandleChart frame={frame} zones={zones} theme={theme} width={chartW} height={chartH} />
+                      <CandleChart frame={frame} zones={zones} theme={theme} width={chartW} height={chartH} supply={supply} series={`${address}|${tf}`} />
                     ) : frame ? null : chartWait}
                   </View>
                   {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-                  <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>SWIPE · PINCH · DRAG THE PRICES TO STRETCH · HOLD FOR A CANDLE · DATA BY COINGECKO</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR THE CROSSHAIR · DRAG AN AXIS · DATA BY COINGECKO</Text>
                 </View>
               </Safe>
             </ScrollView>
@@ -435,6 +408,7 @@ export default function TokenScreen() {
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
               {res ? (
                 <>
+                  {v && <Safe name="The verdict"><Verdict res={res} head={v.head} theme={theme} /></Safe>}
                   {v && <Safe name="The ladder"><Ladder res={res} info={info} h={v.h} body={v.body} theme={theme} /></Safe>}
                   <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>
                   <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>
@@ -467,10 +441,10 @@ export default function TokenScreen() {
             </View>
             <View style={{ flex: 1 }} onLayout={(e) => setFullH(Math.floor(e.nativeEvent.layout.height))}>
               {chartFull && frame && fullH > 0 ? (
-                <CandleChart full frame={frame} zones={zones} theme={theme} width={width} height={fullH} />
+                <CandleChart full frame={frame} zones={zones} theme={theme} width={width} height={fullH} supply={supply} series={`${address}|${tf}`} />
               ) : frame ? null : chartWait}
             </View>
-            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono, paddingBottom: insets.bottom + 10, paddingTop: 8 }]}>DRAG ANY WAY · PINCH FOR TIME · DRAG THE PRICES TO STRETCH · DOUBLE-TAP TO FIT</Text>
+            <Text style={[st.hint, { color: theme.faint, fontFamily: theme.mono, paddingBottom: insets.bottom + 10, paddingTop: 8 }]}>HOLD FOR THE CROSSHAIR · DRAG AN AXIS TO STRETCH · DOUBLE-TAP TO FIT</Text>
           </GestureHandlerRootView>
         </Modal>
       )}
@@ -497,6 +471,22 @@ function Ring({ score, theme }: { score: number; theme: Theme }) {
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
         <Text style={[st.ringNum, { color: theme.ink, fontFamily: theme.mono }]}>{score}</Text>
       </View>
+    </View>
+  );
+}
+
+/* ── PLAN, first: DiDo's verdict at the live price and the score's ring. */
+function Verdict({ res, head, theme }: { res: any; head: string; theme: Theme }) {
+  return (
+    <View style={[st.pagePad, st.verdictRow]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono }]}>IN SHORT</Text>
+        <Text style={[st.verdict, { color: theme.ink }]} numberOfLines={1}>{head}</Text>
+        <Text style={[st.scoreLine, { color: theme.mute }]} numberOfLines={1}>
+          {res.native ? res.nativeBadge : `Score ${res.score} of 100 · ${res.score >= 55 ? 'over the 55 a buy needs' : 'a buy starts at 55'}`}
+        </Text>
+      </View>
+      <Ring score={res.score} theme={theme} />
     </View>
   );
 }
@@ -736,17 +726,13 @@ const st = StyleSheet.create({
   loadingText: { fontSize: 10, letterSpacing: 1.6 },
   // the peek
   peek: { paddingHorizontal: 18, paddingBottom: 12 },
-  peekRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  kickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  who: { fontSize: 10, letterSpacing: 1, flex: 1, textAlign: 'right' },
+  verdictRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   verdict: { fontSize: 23, fontWeight: '700', marginTop: 4, letterSpacing: -0.3 },
   scoreLine: { fontSize: 12.5, lineHeight: 17, marginTop: 2 },
-  reading: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46 },
   ringNum: { fontSize: 17, fontWeight: '700', letterSpacing: -0.5 },
-  pxRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 12 },
+  pxRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
   pxBig: { fontSize: 25, fontWeight: '600', letterSpacing: -0.8, flexShrink: 1 },
   pxMc: { fontSize: 12, flexShrink: 0 },
-  peekBody: { fontSize: 13.5, lineHeight: 19, marginTop: 10 },
   tradeRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   trade: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   tradeTxt: { fontSize: 16, fontWeight: '700' },

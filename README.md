@@ -53,12 +53,12 @@ repository is new work, started on 5 December 2026. Built so far (see
   board's tokens drawn as glass with its ring of light and full screen to fly
   through, the watchlist and its verdicts, opened lately), search, the
   token screen (the live wallet cluster map as the ground of the screen,
-  any holder's wallet scanned from it, and a sheet over it that rests on
-  DiDo's verdict, score, price and Buy / Sell and drags up to five pages
+  any holder's wallet scanned from it in a sheet over the page, and a sheet over it that rests on
+  the price, market cap and Buy / Sell and drags up to five pages
   swiped sideways: the chart, which pans, zooms and stretches its prices
   like CoinGecko's and goes full screen, the top holders, the safety checks
-  as questions, the pool, and the plan on a price ladder with the score's
-  reasons), haptics, and DiDo's look drawn on the GPU.
+  as questions, the pool, and the plan (DiDo's verdict, a price ladder, the score's
+  reasons)), haptics, and DiDo's look drawn on the GPU.
 - The portfolio: the Seeker's wallet or any EVM / Solana address, every
   chain's holdings, value and open PnL, as DiDo shows it.
 - Wallets on any Android phone: Phantom and Solflare through their own

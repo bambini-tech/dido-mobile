@@ -1,0 +1,185 @@
+/* A wallet opened from the holder map ("scan wallet" on a bubble's card, as on
+ * dido.surf, where the map opens DiDo's wallet pane).
+ *
+ * Since 0.11.0 it opens as a sheet over the page it was opened from
+ * (decided 2026-12-08): the token page, or the full-screen map, stays as it
+ * was under it, so closing the sheet (a drag down on its head, its ✕, a tap
+ * above it, Android's back) lands where the person started, map position and
+ * open tab included, ready for the next wallet. The head is dido.surf's: the
+ * address and what it is to this token, nothing to read before the numbers.
+ *
+ * Everything the wallet holds on every chain, its value and open PnL, the
+ * token the map was drawn for first (the scan prices that token before any
+ * other, so a wallet of thousands of tokens still shows it). The bot's wallet
+ * scan, read only: nothing is saved, the person's own portfolio is left as it
+ * was. */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { EVM_RE, SOL_RE, readWallet, type Scan } from '../state/book';
+import { tapFeel } from './field';
+import { Glass, Label, Pill } from './glass';
+import { Book, Holding } from './WalletBook';
+import { CloseButton, WIN } from './Window';
+import { theme } from './theme';
+
+/** the wallet asked for, and the token whose map it came from */
+export type WalletAsk = { address: string; chain?: string; token?: string; sym?: string };
+
+/** The wallet's read: the scan, its progress, and a read again. */
+export function useWalletRead(w: WalletAsk | null) {
+  const address = (w?.address || '').trim(), token = (w?.token || '').trim();
+  const ok = EVM_RE.test(address) || SOL_RE.test(address);
+  const [scan, setScan] = useState<Scan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const run = useRef(0);
+  const read = useCallback((fresh: boolean) => {
+    if (!ok) return;
+    const me = ++run.current;
+    readWallet(address, fresh, (u) => { setBusy(u.busy); setErr(u.err); if (u.scan) setScan(u.scan); }, () => me === run.current, token);
+  }, [address, token, ok]);
+  useEffect(() => { setScan(null); setErr(''); read(false); return () => { run.current++; }; }, [read]);
+  return { ok, scan, busy, err, read };
+}
+
+/** The head, as dido.surf's pane: what this wallet is to the token, its address (a tap shares it), read again. */
+export function WalletHead({ w, busy, ok, onRead }: { w: WalletAsk; busy: boolean; ok: boolean; onRead: () => void }) {
+  const sym = (w.sym || '').replace(/^\$/, '').slice(0, 24);
+  return (
+    <View style={st.head}>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Text style={st.kick} numberOfLines={1}>{sym ? `WALLET · $${sym.toUpperCase()} HOLDER` : 'WALLET'}</Text>
+        <Pressable disabled={!ok} onPress={() => { tapFeel(); Share.share({ message: w.address }).catch(() => {}); }}
+          accessibilityRole="button" accessibilityLabel="Share the address">
+          <Text style={st.addr} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{w.address}</Text>
+        </Pressable>
+      </View>
+      {ok && <Pill small label={busy ? 'Reading…' : '↻'} disabled={busy} onPress={() => { tapFeel(); onRead(); }} />}
+    </View>
+  );
+}
+
+/** The body: the token it came from first, then the whole book. */
+export function WalletBody({ w, scan, busy, err, ok, read }: { w: WalletAsk } & ReturnType<typeof useWalletRead>) {
+  const [chain, setChain] = useState<string | null>(null);
+  const [showUnasked, setShowUnasked] = useState(false);
+  const tAddr = (w.token || '').toLowerCase(), tChain = (w.chain || '').toLowerCase();
+  const sym = (w.sym || '').replace(/^\$/, '').slice(0, 24);
+  // the token the map was drawn for, when this wallet still holds it
+  const held = useMemo(() => {
+    if (!scan || !tAddr) return null;
+    const same = scan.rows.filter(r => r.address.toLowerCase() === tAddr);
+    return same.find(r => r.chain.toLowerCase() === tChain) || same[0] || null;
+  }, [scan, tAddr, tChain]);
+  if (!ok) return <Text style={st.lead}>That is not a wallet address DiDo can read.</Text>;
+  return (
+    <>
+      {!scan && (
+        <Glass radius={22} style={st.wait}>
+          {busy ? <ActivityIndicator color={theme.ink} /> : null}
+          <Text style={st.waitHead}>{busy ? 'Reading every chain' : err || 'Not read yet.'}</Text>
+          {busy ? <Text style={st.small}>a busy wallet takes up to a minute</Text> : <Pill small label="Read again" onPress={() => read(true)} />}
+        </Glass>
+      )}
+      {scan && held && (
+        <View style={{ gap: 6 }}>
+          <Label>{`$${held.symbol.replace(/^\$/, '')} IN THIS WALLET`}</Label>
+          <Glass radius={22} style={{ paddingVertical: 4 }}><Holding r={held} total={scan.total} last /></Glass>
+        </View>
+      )}
+      {scan && !held && !!tAddr && !busy && <Text style={st.small}>{sym ? `No $${sym} in this read.` : 'Not holding this token in this read.'}</Text>}
+      {scan && <Book s={scan} chain={chain} setChain={setChain} busy={busy} err={err} showUnasked={showUnasked} setShowUnasked={setShowUnasked} theirs />}
+    </>
+  );
+}
+
+const SPRING = { damping: 28, stiffness: 240, mass: 0.9 };
+
+/** The wallet as a sheet over whatever opened it. `w` null: closed. */
+export function WalletSheet({ w, onClose }: { w: WalletAsk | null; onClose: () => void }) {
+  const closer = useRef<(() => void) | null>(null);   // the open sheet's close, for Android's back
+  return (
+    <Modal visible={!!w} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => closer.current?.()}>
+      {w ? <SheetBody w={w} onClose={onClose} closer={closer} /> : null}
+    </Modal>
+  );
+}
+
+function SheetBody({ w, onClose, closer: c }: { w: WalletAsk; onClose: () => void; closer: { current: (() => void) | null } }) {
+  const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
+  const H = Math.max(320, winH - insets.top - 10);
+  const y = useSharedValue(H);
+  const start = useSharedValue(0);
+  const shut = useSharedValue(0);
+  const r = useWalletRead(w);
+  useEffect(() => { y.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) }); }, []);   // in without a bounce
+  const close = useCallback(() => {
+    if (shut.value) return;
+    shut.value = 1;
+    y.value = withTiming(H, { duration: 220, easing: Easing.in(Easing.cubic) }, (done) => { if (done) scheduleOnRN(onClose); });
+  }, [H, onClose]);
+  useEffect(() => { c.current = close; return () => { if (c.current === close) c.current = null; }; }, [close]);
+  /* the head follows the finger down (a little way up, like rubber); let go past a third, or thrown, it closes */
+  const pan = Gesture.Pan()
+    .activeOffsetY([-6, 6])
+    .failOffsetX([-24, 24])
+    .onStart(() => { 'worklet'; start.value = y.value; })
+    .onUpdate((e) => { 'worklet'; const v = start.value + e.translationY; y.value = v < 0 ? v * 0.2 : v; })
+    .onEnd((e) => {
+      'worklet';
+      const at = Math.max(0, start.value + e.translationY);
+      if (at + e.velocityY * 0.18 > H * 0.3) {
+        shut.value = 1;
+        y.value = withTiming(H, { duration: 200, easing: Easing.out(Easing.cubic) }, (done) => { if (done) scheduleOnRN(onClose); });
+      } else y.value = withSpring(0, { ...SPRING, velocity: e.velocityY });
+    });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(-40, y.value) }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: 0.62 * Math.max(0, Math.min(1, 1 - y.value / H)) }));
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Animated.View style={[StyleSheet.absoluteFill, st.scrim, dim]}>
+        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close the wallet" />
+      </Animated.View>
+      <Animated.View style={[st.sheet, { height: H + 40 }, moved]}>
+        <View pointerEvents="none" style={st.edge} />
+        <GestureDetector gesture={pan}>
+          <View collapsable={false} style={st.grab}>
+            {/* the handle: a tap lowers the sheet away, as a drag down does */}
+            <Pressable onPress={close} hitSlop={{ top: 8, bottom: 4 }} style={st.handleRow} accessibilityRole="button" accessibilityLabel="Close the wallet">
+              <View style={st.handle} />
+            </Pressable>
+            <WalletHead w={w} busy={r.busy} ok={r.ok} onRead={() => r.read(true)} />
+          </View>
+        </GestureDetector>
+        <CloseButton top={WIN.inset + 6} onPress={close} />
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, paddingTop: 4, paddingBottom: insets.bottom + 40 + 40, gap: 14 }}>
+          <WalletBody w={w} {...r} />
+        </ScrollView>
+      </Animated.View>
+    </GestureHandlerRootView>
+  );
+}
+
+const st = StyleSheet.create({
+  scrim: { backgroundColor: '#000' },
+  sheet: {
+    position: 'absolute', left: 0, right: 0, bottom: -40, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden',
+    backgroundColor: theme.card, borderColor: theme.glassLine, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0,
+  },
+  edge: { position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: theme.glassInner, opacity: 0.55 },
+  grab: { paddingBottom: 10 },
+  handleRow: { height: 18, alignItems: 'center', justifyContent: 'center' },
+  handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: theme.faint },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: WIN.btn + WIN.inset * 2 },
+  kick: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, letterSpacing: 1.4 },
+  addr: { color: theme.ink, fontFamily: theme.mono, fontSize: 12.5 },
+  wait: { padding: 22, alignItems: 'center', gap: 8 },
+  waitHead: { color: theme.ink, fontSize: 15, fontWeight: '600' },
+  lead: { color: theme.ink, fontSize: 14, lineHeight: 20, opacity: 0.85 },
+  small: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, lineHeight: 15, paddingHorizontal: 4 },
+});

@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.11.0] - 2026-12-08
+
+### Added
+- **A wallet opens as a sheet over the page you were on.** "Scan wallet"
+  on the holder map (or on a wallet picked from Holders) slides the wallet
+  up over the token page, or over the full-screen map. Drag it down by its
+  head, tap ✕ or above it, or press back: you are where you started, the
+  map, the tab and the sheet as you left them, ready for the next wallet.
+  A tap on its handle closes it too.
+- **A chart that handles like DEX Screener's.** Hold a finger on it and a
+  crosshair follows from candle to candle: the price and the time are
+  marked on the axes, and the top of the chart reads that candle's price,
+  its change, the market cap at that price and how long ago it was.
+- **Drag either axis to size the chart your way**: the price axis up or
+  down to stretch or squeeze the prices, the new time axis sideways to
+  widen the candles or fit more in. Double-tap an axis to fit it again.
+- The time axis labels round times (the hour, the day) and moves with the
+  candles. Hairline price grid. Once the prices are set by hand, one finger
+  moves the chart any way; fitted, the prices follow the candles. The chart
+  in the sheet is taller on a tall phone.
+
+### Changed
+- **The wallet's head is DiDo's**: what the wallet is to the token
+  ("$FIONA holder") and its address (tap to share), then the numbers. The
+  paragraph of explanation is gone, and so is the long wait text.
+- **The token page's sheet rests on the price, the market cap and Buy /
+  Sell only.** DiDo's verdict and the score ring moved to the top of the
+  Plan page, next to the plan they come from.
+
+### Fixed
+- **A live update no longer throws the chart back to the latest candles**:
+  a view you panned or zoomed stays where you left it, and at the live edge
+  it follows the new candles.
+- **A wallet opened from a token's map shows its holding of that token**,
+  even in a wallet of thousands of tokens: the scan prices that token
+  first (the bot's wallet scan 2.168.0). Before, the largest $FIONA holder
+  showed no $FIONA. When a read finds none, the sheet says so.
+- **Dollar figures read the same on every phone**: "$853,790", where a
+  phone set to German showed "$853.790".
+- A finger held on the map no longer selects its text.
+
 ## [0.10.0] - 2026-12-07
 
 ### Changed
