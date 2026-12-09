@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.15.0] - 2026-12-09
+
+### Added
+- **The field reads like a map.** A pick's height is still its room to
+  the sell level; across, it now sits by its last hour: to the right if it
+  rose, to the left if it fell, in the middle if it held. Faint guides mark
+  +25 %, +50 % and +100 % and the flat hour, and the glass says what the
+  axes mean ("more room to the sell level", "falling 1h", "rising 1h"). The
+  hour comes from the live prices; when a pick's hour moves it, it glides to
+  its new place. Home and full screen alike.
+- **Token logos in the glass.** Each pick carries its token's logo inside
+  its glass bubble, under the light and the rim, so the field is a field of
+  tokens you recognise. A logo that does not load leaves the plain glass.
+- **A richer card on the first tap.** The token, its price and 24 h change,
+  then its last 24 hours as a line (mint when the day is up, coral when
+  down; hourly candles from CoinGecko's on-chain data, read once per token
+  and kept five minutes), and for a pick, where the price sits between its
+  buy zone and its sell level, with the three figures under it. **☆ Watch**
+  keeps it on the home's watchlist with the board's plan, so its verdict
+  shows straight away; **Scan token** opens the scan as before.
+
+### Changed
+- The home's price read keeps each token's 1 h change and the pool it was
+  priced on (for the map and the card's line). Logos are asked at the size
+  a bubble needs (128 px, not 800).
+- The field's help texts explain the map.
+
 ## [0.13.1] - 2026-12-08
 
 ### Fixed

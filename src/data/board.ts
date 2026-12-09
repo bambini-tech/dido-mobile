@@ -18,6 +18,8 @@ export type BoardRow = {
   score?: number; lane?: 'day' | 'weeks'; entry?: [number, number]; target?: number[]; upside_pct?: number;
   top10_pct?: number; top10_est?: boolean; support?: boolean; groups?: any;
   via?: string; heat?: number; chg_1h?: number; vol_x?: number;
+  /** the plans the board read, [low, high, sell] per lane */
+  plans?: { st?: number[]; lt?: number[] };
 };
 export type LetGo = { chain: string; address: string; symbol?: string; liq?: number; stage?: string; reason?: string; measured?: any };
 export type Board = {
@@ -78,8 +80,11 @@ export function boardSignal(r: BoardRow, px: number | null): Signal {
   return sig;
 }
 
-/* ---- live prices for what the home shows: one DexScreener read per chain, 30 tokens at most ---- */
-export type Quote = { px: number; chg: number | null; img: string | null };
+/* ---- live prices for what the home shows: one DexScreener read per chain, 30 tokens at most ----
+   Each quote keeps the 1 h change (where the field's map places a pick
+   across) and the pool it was priced on (what a card reads its 24 h
+   sparkline from, through the pipeline's candle reads). */
+export type Quote = { px: number; chg: number | null; h1: number | null; img: string | null; pair: any };
 export async function quotes(rows: { chain: string; address: string }[]): Promise<Map<string, Quote>> {
   const by = new Map<string, string[]>();
   for (const r of rows) { const a = by.get(r.chain) || []; if (a.length < 30 && !a.includes(r.address)) a.push(r.address); by.set(r.chain, a); }
@@ -95,7 +100,10 @@ export async function quotes(rows: { chain: string; address: string }[]): Promis
         const o = best.get(a);
         if (!o || ((p.liquidity || {}).usd || 0) > ((o.liquidity || {}).usd || 0)) best.set(a, p);
       }
-      for (const [a, p] of best) out.set(`${chain}:${a}`, { px: +p.priceUsd, chg: (p.priceChange || {}).h24 ?? null, img: (p.info || {}).imageUrl || null });
+      for (const [a, p] of best) {
+        const pc = p.priceChange || {};
+        out.set(`${chain}:${a}`, { px: +p.priceUsd, chg: pc.h24 ?? null, h1: Number.isFinite(+pc.h1) && pc.h1 != null ? +pc.h1 : null, img: (p.info || {}).imageUrl || null, pair: p });
+      }
     } catch { /* the last prices stay */ }
   }));
   return out;
