@@ -163,77 +163,58 @@ export function holderFacts(holders: Holders | null): [string, string][] {
   ];
 }
 
-/* While the holders are read and their connections traced, the map says so
-   over itself (decided 2026-12-09): the first bubbles draw in seconds, the
-   groups and the links between wallets come up to two minutes later, and
-   bubbles standing apart must never read as "these wallets are not
-   connected" while that is still being worked out. The bubbles stay visible
-   under a veil; the card says what is done, what is coming, and for how
-   long it has been at it. It lifts when the groups are in, or when tracing
-   them failed (the line above the map then says why). */
+/* While the connections between the top wallets are traced, a small note at
+   the foot of the map says so (decided 2026-12-09, made quieter the same day):
+   the bubbles draw in seconds, the groups and links up to two minutes later,
+   and bubbles standing apart must never read as "these wallets are not
+   connected". The block's own logo loader stays the only thing on screen
+   before the bubbles; the note shows only once the page has drawn them
+   without their groups (never for groups from the cache), lets every touch
+   through to the map, and leaves when the page has drawn the groups. */
+export type Drawn = 'none' | 'base' | 'full';
 export function MapLoading({ holders, drawn }: { holders: Holders | null;
-  /** the page has drawn the groups: the app holding them is not enough, the page mounts them after its own animation */
-  drawn: boolean }) {
-  const busy = !!holders && (holders.state === 'base' || holders.state === 'full' || (!!holders.full && !drawn));
+  /** what the page has drawn: nothing yet, the bubbles without their groups, or with them */
+  drawn: Drawn }) {
+  const tracing = !!holders && drawn === 'base' && holders.state !== 'failed';
   /* React Native's own Animated, not a Reanimated layout animation: over the
-     map's WebView on Android an `entering` fade left the veil at opacity 0,
-     so the bubbles showed bare while the groups were still being traced
-     (seen on the phone, 0.16.0's first build). It stays mounted through its
-     fade-out. */
+     map's WebView on Android an `entering` fade left the view at opacity 0.
+     It stays mounted through its fade-out. */
   const fade = useRef(new Fade.Value(0)).current;
-  const [shown, setShown] = useState(busy);
-  useEffect(() => {
-    if (busy) setShown(true);
-    const a = Fade.timing(fade, { toValue: busy ? 1 : 0, duration: busy ? 180 : 320, useNativeDriver: true });
-    a.start(({ finished }) => { if (finished && !busy) setShown(false); });
-    return () => a.stop();
-  }, [busy, fade]);
+  const [shown, setShown] = useState(tracing);
   const [since, setSince] = useState(0);
   const [now, setNow] = useState(0);
   useEffect(() => {
-    if (!busy) return;
+    if (tracing) setShown(true);
+    const a = Fade.timing(fade, { toValue: tracing ? 1 : 0, duration: tracing ? 220 : 320, useNativeDriver: true });
+    a.start(({ finished }) => { if (finished && !tracing) setShown(false); });
+    if (!tracing) return () => a.stop();
     const t0 = Date.now();
     setSince(t0); setNow(t0);
     const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [busy]);
-  if (!busy && !shown) {
+    return () => { a.stop(); clearInterval(id); };
+  }, [tracing, fade]);
+  if (!tracing && !shown) {
     // tracing failed after the bubbles were drawn: they stand apart because nothing was traced, not because nothing links them
-    if (holders && holders.state === 'failed' && holders.base) return (
-      <View pointerEvents="none" style={s.loadFail}>
-        <Glass solid radius={14} style={s.loadFailCard}>
-          <Text style={s.loadFailTxt} numberOfLines={2}>Wallet connections could not be traced ({holders.note || 'try again later'}): no groups are shown, which does not mean there are none.</Text>
+    if (holders && holders.state === 'failed' && drawn === 'base') return (
+      <View pointerEvents="none" style={s.loadFoot}>
+        <Glass solid radius={14} style={s.loadNote}>
+          <Text style={s.loadTitle} numberOfLines={1}>Connections could not be traced</Text>
+          <Text style={s.loadSub} numberOfLines={1}>No groups shown, which does not mean there are none</Text>
         </Glass>
       </View>
     );
     return null;
   }
-  const tracing = holders!.state !== 'base';
   const secs = Math.max(0, Math.round((now - since) / 1000));
-  const n = holders!.base && Array.isArray(holders!.base.top_owners) ? holders!.base.top_owners.length : 0;
-  const steps: [string, 'done' | 'now' | 'next'][] = [
-    [n ? `Top holders read · ${n} wallets` : 'Top holders', tracing ? 'done' : 'now'],
-    ['Connections between wallets', tracing ? 'now' : 'next'],
-    ['Groups drawn on the map', 'next'],
-  ];
   return (
-    <Fade.View pointerEvents={busy ? 'auto' : 'none'} style={[s.loadVeil, { opacity: fade }]} accessibilityLiveRegion="polite"
-      accessibilityLabel={tracing ? 'Tracing connections between wallets' : 'Reading the holders'}>
-      <Glass solid radius={20} style={s.loadCard}>
-        <View style={s.loadHead}>
-          <ActivityIndicator color={theme.ink} />
-          <Text style={s.loadTitle} numberOfLines={1}>{tracing ? 'Tracing wallet connections' : 'Reading the holders'}</Text>
-          <Text style={s.loadTime}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</Text>
+    <Fade.View pointerEvents="none" style={[s.loadFoot, { opacity: fade }]} accessibilityLiveRegion="polite"
+      accessibilityLabel="Tracing the connections between wallets; groups and links draw in when it is done">
+      <Glass solid radius={14} style={[s.loadNote, s.loadRow]}>
+        <ActivityIndicator size="small" color={theme.mute} />
+        <View style={s.loadText}>
+          <Text style={s.loadTitle} numberOfLines={1}>Tracing wallet connections</Text>
+          <Text style={s.loadSub} numberOfLines={1}>Groups and links draw in when done · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</Text>
         </View>
-        {steps.map(([t, k]) => (
-          <View key={t} style={s.loadStep}>
-            <Text style={[s.loadMark, k === 'next' && s.loadDim]}>{k === 'done' ? '✓' : k === 'now' ? '●' : '○'}</Text>
-            <Text style={[s.loadStepTxt, k === 'now' && s.loadNow, k === 'next' && s.loadDim]} numberOfLines={1}>{t}</Text>
-          </View>
-        ))}
-        <Text style={s.loadNote}>{tracing
-          ? 'The bubbles are the top wallets. Which of them belong together is still being worked out: groups and links draw in when it is done, usually within a minute or two.'
-          : 'The top wallets first, then how they connect.'}</Text>
       </Glass>
     </Fade.View>
   );
@@ -258,9 +239,10 @@ export function MapGround({ info, holders, token, cmd, still = false }: { info: 
     setWal({ address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' });
   };
   const [err, setErr] = useState<string | null>(null);
-  const [drawn, setDrawn] = useState(false);       // the page's map has its groups
-  const [drawnFull, setDrawnFull] = useState(false); // the full-screen one's
-  useEffect(() => { if (!open) setDrawnFull(false); }, [open]);
+  const [drawn, setDrawn] = useState<Drawn>('none');         // what the page's map has drawn
+  const [drawnFull, setDrawnFull] = useState<Drawn>('none'); // the full-screen one's
+  useEffect(() => { if (!open) setDrawnFull('none'); }, [open]);
+  const onDrawn = (full: boolean): Drawn => (full ? 'full' : 'base');
   const insets = useSafeAreaInsets();
   if (!info) return null;
   const line = err || (holders ? stateLine(holders) : 'no holder map for this chain yet');
@@ -272,14 +254,14 @@ export function MapGround({ info, holders, token, cmd, still = false }: { info: 
       </View>
       {holders && <FullButton onPress={() => setOpen(true)} />}
       <View style={{ flex: 1 }}>
-        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={setDrawn} cmd={cmd} still={still || open} />}
+        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={(f) => setDrawn(onDrawn(f))} cmd={cmd} still={still || open} />}
         {!err && <MapLoading holders={holders} drawn={drawn} />}
       </View>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
           <Water />
           <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom }}>
-            {open && holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={setDrawnFull} />}
+            {open && holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={(f) => setDrawnFull(onDrawn(f))} />}
             {open && !err && <MapLoading holders={holders} drawn={drawnFull} />}
           </View>
           <FullButton open top={insets.top + WIN.inset} onPress={() => setOpen(false)} />
@@ -308,18 +290,10 @@ const s = StyleSheet.create({
   barTok: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   barTitle: { color: theme.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   /* the loading screen over the map while its groups are traced */
-  loadVeil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, backgroundColor: 'rgba(12,13,16,0.62)', alignItems: 'center', justifyContent: 'center', padding: 22 },
-  loadCard: { width: '100%', maxWidth: 380, padding: 18, gap: 10 },
-  loadHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 2 },
-  loadTitle: { color: theme.ink, fontSize: 15.5, fontWeight: '700', flex: 1 },
-  loadTime: { color: theme.mute, fontFamily: theme.mono, fontSize: 11, flexShrink: 0 },
-  loadStep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  loadMark: { color: theme.ink, fontFamily: theme.mono, fontSize: 11, width: 14, textAlign: 'center' },
-  loadStepTxt: { color: theme.mute, fontSize: 13, flex: 1 },
-  loadNow: { color: theme.ink, fontWeight: '600' },
-  loadDim: { color: theme.faint },
-  loadNote: { color: theme.mute, fontSize: 12, lineHeight: 17, marginTop: 4 },
-  loadFail: { position: 'absolute', zIndex: 5, left: 14, right: 14, bottom: 14, alignItems: 'center' },
-  loadFailCard: { paddingHorizontal: 14, paddingVertical: 10, maxWidth: 420 },
-  loadFailTxt: { color: theme.ink, fontSize: 12, lineHeight: 17 },
+  loadFoot: { position: 'absolute', zIndex: 5, left: 14, right: 14, bottom: 48, alignItems: 'center' },
+  loadNote: { paddingHorizontal: 14, paddingVertical: 9, maxWidth: 340 },
+  loadRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  loadText: { flexShrink: 1 },
+  loadTitle: { color: theme.ink, fontSize: 12.5, fontWeight: '600', flexShrink: 0 },
+  loadSub: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, marginTop: 2, flexShrink: 0 },
 });

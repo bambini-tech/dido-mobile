@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.16.1] - 2026-12-09
+
+### Changed
+- **The holder map's "still tracing" note is small and stays out of the
+  way.** 0.16.0 covered the whole map with a card from the first second, so
+  it also hid the logo animation the map loads with. Now:
+  - the logo animation plays on its own, as before;
+  - the bubbles then draw as before;
+  - while their connections are still being traced, a small glass note at
+    the foot of the map says so ("Tracing wallet connections · groups and
+    links draw in when done"), with a timer;
+  - it lets every touch through to the map and leaves when the groups draw
+    in. It does not show at all when the groups come from the cache.
+  - If tracing fails, the same small note says no groups could be traced.
+- **No more "beta".** DiDo goes public, so the app no longer calls itself
+  a beta. The trade sheet's note under the confirm, the terms before a first
+  trade ("DiDo is new software", no "in beta") and the size-limit messages
+  all lose the word (DiDo 0.103.3's wording).
+
+### Developer notes
+- `MapLoading` takes `drawn: 'none' | 'base' | 'full'` (what the page has
+  drawn, from its `mounted` message) and shows only for `base`. The veil,
+  the step list and the touch block are gone; the note is `pointerEvents
+  none` at the map's foot (bottom 48, clear of the block's filter chips).
+- `engine.lock` moves to DigitalDon e6272b0 (dido 0.103.3): terms and limit
+  messages without the beta, no new host needs. The one beta string left in
+  the trade modules is the `pass_required` error, which the backend never
+  sends a native client.
+- `test/repo.test.mjs`: the app's own files (`src/`, `app.json`, generated
+  files aside) say nothing of a beta; Solana's `mainnet-beta` cluster name
+  is the one exception.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

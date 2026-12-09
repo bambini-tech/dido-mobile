@@ -94,3 +94,13 @@ test('BNB Chain stays off in the app (decided 2026-12-09)', () => {
   assert.match(read('src/app/token/[chain]/[address].tsx'), /chainOn\(/);
   for (const f of ['src/state/watch.ts', 'src/state/recent.ts', 'src/state/book.ts']) assert.match(read(f), /chainOn\(/, f);
 });
+
+test('the app says nothing of a beta (public launch, 2026-12-09)', () => {
+  // the app's own text: Solana's cluster name ("mainnet-beta", a protocol value) is the one exception
+  const files = tracked.filter((f) => f.startsWith('src/') || f === 'app.json')
+    .filter((f) => f && !/\.generated\./.test(f));
+  for (const f of files) {
+    const hits = read(f).split('\n').filter((l) => /\bbeta\b/i.test(l.replace(/mainnet-beta/g, '')));
+    assert.deepEqual(hits, [], `${f} mentions a beta`);
+  }
+});
