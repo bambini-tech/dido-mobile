@@ -1,6 +1,6 @@
 /* The portfolio, DiDo's wallet card and wallet view for a thumb: the wallets
- * a person follows (the Seeker's own wallet connected, or any EVM / Solana
- * address), what they hold on every chain, its value, the open PnL against
+ * a person follows (the Seeker's own wallet or an EVM wallet connected, or
+ * any EVM / Solana address), what they hold on every chain, its value, the open PnL against
  * the cost basis, each holding's share, one tap from its scan. The numbers
  * are the bot's wallet scan (state/book.ts), the same read as DiDo's. PnL
  * figures take DiDo's mint and coral (its `.dd-pl`), and only they do. */
@@ -32,8 +32,8 @@ export default function Portfolio() {
 
   // the last read at once, then a new one when it is older than two minutes (DiDo's WAL_CACHE_MS)
   useEffect(() => { loadBook().then(() => { const s = bookState().scan; if (!s || Date.now() - s.at > 120000) readBook(false); }); }, []);
-  // the wallet connected with the Seeker joins the portfolio, as DiDo's connected wallet joins its card
-  useEffect(() => { if (wallet && wallet.kind === 'solana' && wallet.address) addWallet(wallet.address); }, [wallet && wallet.address]);
+  // a connected wallet (the Seeker's, or an EVM one over WalletConnect) joins the portfolio, as DiDo's connected wallet joins its card
+  useEffect(() => { if (wallet && wallet.address) addWallet(wallet.address); }, [wallet && wallet.address]);
 
   const submit = async (v: string) => {
     const ok = await addWallet(v);
@@ -57,7 +57,7 @@ export default function Portfolio() {
         {/* the wallets */}
         <View style={st.chips}>
           {b.sol && <WalletChip label={`SOL ${short(b.sol)}`} live={!!wallet && wallet.address === b.sol} onForget={() => forget('sol')} />}
-          {b.evm && <WalletChip label={`EVM ${short(b.evm)}`} onForget={() => forget('evm')} />}
+          {b.evm && <WalletChip label={`EVM ${short(b.evm)}`} live={!!wallet && !!wallet.address && wallet.address.toLowerCase() === b.evm.toLowerCase()} onForget={() => forget('evm')} />}
           {has && !adding && (!b.sol || !b.evm) && <Pill small label="+ Add" onPress={() => { tapFeel(); setAdding(true); }} />}
         </View>
 
@@ -66,6 +66,12 @@ export default function Portfolio() {
             {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
             {!b.sol && <Text style={st.small}>{WALLET_WORDS.hint}</Text>}
             {!b.sol && (trade ? <WalletChooser trade={trade} onError={setBad} /> : <ActivityIndicator color={theme.ink} />)}
+            {!b.evm && trade && trade.evmWallets().length > 0 && (
+              <>
+                <Label>OR CONNECT AN EVM WALLET</Label>
+                <WalletChooser trade={trade} kind="evm" onError={setBad} />
+              </>
+            )}
             <Label>OR FOLLOW AN ADDRESS (EVM OR SOLANA)</Label>
             <View style={st.inputRow}>
               <TextInput value={typed} onChangeText={(t) => { setTyped(t); setBad(''); }} onSubmitEditing={() => submit(typed)} placeholder="0x… or a Solana address"

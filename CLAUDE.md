@@ -21,7 +21,8 @@ budgets. `PLAN.md` is the plan; `AGENTS.md` has Expo's own notes.
   in) come out the same way into `src/engine/trade.generated.js`, hashed in
   the lock as `trade`. They run unchanged; `src/trade/` is the app's side of
   their contract (the frozen HOST, the browser globals, the Mobile Wallet
-  Adapter wallet). Never port or patch them here: a change goes into DiDo,
+  Adapter wallet, the WalletConnect wallets in `wc.ts`, announced as
+  EIP-6963 wallets). Never port or patch them here: a change goes into DiDo,
   then the lock moves. The one rewrite the sync makes is wallet.js's dynamic
   `import()` of WalletConnect, into the factory's `loadModule`.
 - `npm test` runs the trade wiring tests (`test/`) against the generated file.
