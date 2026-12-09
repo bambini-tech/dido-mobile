@@ -321,7 +321,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
         {st.stage === 'done'
           ? <Primary theme={theme} label="Close" onPress={tap(() => trade.flow.close())} />
           : <Primary theme={theme} label={primaryLabel(trade, st)} disabled={!can && !busy} busy={busy} onPress={tap(() => { if (can) { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); trade.flow.confirm(); } })} />}
-        <Text style={[st_.fine, { color: theme.faint, fontFamily: theme.mono }]}>{from ? `refunded on ${String(from.name).toLowerCase()} if the fill fails · checked here first` : 'checked on this phone before your wallet is asked · beta'}</Text>
+        <Text style={[st_.fine, { color: theme.faint, fontFamily: theme.mono }]}>{from ? `refunded on ${String(from.name).toLowerCase()} if the fill fails · checked here first` : 'checked on this phone before your wallet is asked'}</Text>
       </View>
     );
   }
