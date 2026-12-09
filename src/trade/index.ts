@@ -21,9 +21,24 @@ import { toggleWatch, isWatched } from '../state/watch';
 import { APP_ID, LOCATION, WINDOW, STORAGE, SESSION, CRYPTO, appFetch, loadStorage, setBackend } from './runtime';
 import { createMwaWallet, MWA_NAME } from './mwa';
 import { createDeeplinkWallet, DEEPLINK_WALLETS } from './deeplink';
+import { createWcWallets, wcConfigOf, EVM_APPS, evmUuid, type WcConfig } from './wc';
 
 /** DiDo's backend (dido-backend). The app declares itself to it as a native client (X-DiDo-Client). */
 export const BACKEND = 'https://dido-backend.up.railway.app';
+/** DiDo's web page: its public config names the WalletConnect project (an id, not a key) and the EVM networks. */
+const DIDO_WEB = 'https://dido.surf';
+
+/* WalletConnect's settings, read from DiDo's public config at start (null: EVM wallets stay off). */
+async function readWcConfig(): Promise<WcConfig | null> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const res = await fetch(`${DIDO_WEB}/api/config`, { headers: { Accept: 'application/json' }, signal: (AbortSignal as any).timeout(10000) });
+      const j = await res.json();
+      return wcConfigOf(j && j.ok === true ? j.walletconnect : null);
+    } catch { /* once more, then off */ }
+  }
+  return null;
+}
 const EXPLORER: Record<string, string> = { ethereum: 'https://eth.blockscout.com', base: 'https://base.blockscout.com', robinhood: 'https://robinhoodchain.blockscout.com', arbitrum: 'https://arbitrum.blockscout.com', arc: 'https://explorer.arc.io', bsc: 'https://bscscan.com', mantle: 'https://mantlescan.xyz', solana: 'https://solscan.io' };
 
 /* ---- the token on screen (the token screen tells) ---- */
@@ -197,7 +212,13 @@ export type Trade = {
   flow: any; position: any; enabled: () => boolean; mwaName: string;
   /** Phantom and Solflare by their own app links (any Android phone), then Mobile Wallet Adapter */
   solanaWallets: readonly { name: string; pkg: string | null; via: 'link' | 'mwa' }[];
+  /** EVM wallet apps over WalletConnect (empty while DiDo's WalletConnect is off) */
+  evmWallets: () => readonly { name: string; pkg: string | null; uuid: string }[];
+  /** Disconnect a wallet of one kind (ends a WalletConnect session on the wallet's side too) */
+  disconnect: (kind: 'evm' | 'solana') => void;
   txUrl: (chain: string, ref: string) => string | null; toast: (t: string) => void;
+  /** the backend's trading config (chains, the cross-chain switches, the hop cap) */
+  config: () => any;
 };
 let started: Promise<Trade | null> | null = null;
 export function startTrade(): Promise<Trade | null> {
@@ -210,6 +231,17 @@ export function startTrade(): Promise<Trade | null> {
     // wallet.js announces itself ready on load; the phone's wallets answer.
     WINDOW.addEventListener('wallet-standard:app-ready', (ev: any) => {
       for (const w of [...linked, mwa]) { try { ev.detail.register(w); } catch { /* none */ } }
+    });
+    /* EVM wallets: announced once DiDo's config names the WalletConnect
+       project (wallet.js hears an announcement at any time). */
+    let wc: ReturnType<typeof createWcWallets> | null = null;
+    const wcReady = readWcConfig().then((cfg) => {
+      if (!cfg) return;
+      wc = createWcWallets(cfg, { name: 'DiDo', description: 'The DigitalDon terminal', url: DIDO_WEB, icons: [`${DIDO_WEB}/favicon-256.png`] });
+      const announce = () => { for (const d of wc!.announcements) WINDOW.dispatchEvent(new (globalThis as any).CustomEvent('eip6963:announceProvider', { detail: d })); };
+      WINDOW.addEventListener('eip6963:requestProvider', announce);
+      announce();
+      wc.start().catch(() => { /* tried again on the first pick */ });
     });
     const factory = require('../engine/trade.generated.js');
     // WalletConnect (EVM) is a later phase: its loader refuses, and it is never offered (WALLET.walletConnect is not called).
@@ -250,11 +282,14 @@ export function startTrade(): Promise<Trade | null> {
       if (st.token && (!t || t.address !== st.token.address || t.chain !== st.token.chain)) flow.close();
       if (enabled()) position.changed();
     });
-    await readFeatures();
+    await Promise.all([readFeatures(), wcReady]);
     resolveReady();
     if (enabled()) position.read();
     return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, flow, position, enabled, mwaName: MWA_NAME,
-      solanaWallets: Object.freeze([...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]), txUrl: HOST.txUrl, toast: HOST.toast });
+      solanaWallets: Object.freeze([...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]),
+      evmWallets: () => (wc ? EVM_APPS.map(a => ({ name: a.name, pkg: a.pkg, uuid: evmUuid(a) })) : []),
+      disconnect: (kind: 'evm' | 'solana') => { T.WALLET.disconnect(kind); if (kind === 'evm' && wc) wc.end(); },
+      txUrl: HOST.txUrl, toast: HOST.toast, config: () => config });
   })();
   return started;
 }

@@ -1,6 +1,10 @@
-/* Choosing a Solana wallet, the same on every screen that connects one (the
- * trade sheet, the portfolio).
+/* Choosing a wallet, the same on every screen that connects one (the trade
+ * sheet, the portfolio). `kind` says which: Solana (below) or EVM, whose
+ * wallet apps are reached over WalletConnect (trade/wc.ts): MetaMask and
+ * Trust Wallet first, Rainbow, Coinbase Wallet, OKX Wallet and any other
+ * WalletConnect wallet under them.
  *
+ * Solana:
  * Any Android phone, not only the Seeker (decided 2026-12-07):
  *   - Phantom and Solflare by name, through their own app links
  *     (trade/deeplink.ts): the wallet opens, the person approves, the app
@@ -21,7 +25,65 @@ import { theme as T } from './theme';
 
 type Choice = { name: string; pkg: string | null; via: 'link' | 'mwa' };
 
-export function WalletChooser({ trade, onConnected, onError }: {
+export function WalletChooser(props: {
+  trade: Trade;
+  /** which kind of wallet: Solana (the default) or EVM */
+  kind?: 'solana' | 'evm';
+  onConnected?: (address: string) => void;
+  onError?: (message: string) => void;
+}) {
+  return props.kind === 'evm' ? <EvmChooser {...props} /> : <SolanaChooser {...props} />;
+}
+
+/* EVM: the wallet apps by name, over WalletConnect. */
+function EvmChooser({ trade, onConnected, onError }: {
+  trade: Trade;
+  onConnected?: (address: string) => void;
+  onError?: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const list = trade.evmWallets ? trade.evmWallets() : [];
+  if (!list.length) return <Text style={s.note}>EVM wallets are not available right now. Try again in a moment.</Text>;
+  const main = list.slice(0, 2), more = list.slice(2);
+  const go = async (c: { name: string; pkg: string | null; uuid: string }) => {
+    Haptics.selectionAsync().catch(() => {});
+    setBusy(c.name); setMissing(null);
+    try {
+      const a = await trade.WALLET.connectEvm(c.uuid);
+      onConnected && onConnected(a);
+    } catch (e: any) {
+      if (isNoWallet(e)) setMissing(c.name);
+      else if (!e || (e.code !== 'rejected' && e.code !== 'stale' && e.code !== 4001 && !/cancel|reject/i.test(String(e.message || '')))) onError && onError(String((e && e.message) || 'The wallet did not connect.'));
+    } finally { setBusy(null); }
+  };
+  return (
+    <View style={s.wrap}>
+      {main.map(c => (
+        <View key={c.uuid} style={{ gap: 6 }}>
+          <Pressable disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={`Connect ${c.name}`}
+            style={({ pressed }) => [s.main, { opacity: busy && busy !== c.name ? 0.4 : pressed ? 0.8 : 1 }]}>
+            {busy === c.name ? <ActivityIndicator color={T.contrastInk} /> : <Text style={s.mainTxt} numberOfLines={1}>{c.name.toUpperCase()}</Text>}
+          </Pressable>
+          {missing === c.name && <Missing c={c} />}
+        </View>
+      ))}
+      {busy && <Text style={s.note}>Approve in {busy === 'Other EVM wallet' ? 'your wallet' : busy}, then come back to DiDo.</Text>}
+      <View style={s.moreRow}>
+        {more.map(c => (
+          <Pressable key={c.uuid} disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={`Connect ${c.name}`}
+            style={({ pressed }) => [s.more, { opacity: busy && busy !== c.name ? 0.4 : pressed ? 0.75 : 1 }]}>
+            {busy === c.name ? <ActivityIndicator color={T.ink} /> : <Text style={s.moreTxt} numberOfLines={1}>{c.name}</Text>}
+          </Pressable>
+        ))}
+      </View>
+      {more.map(c => (missing === c.name ? <Missing key={c.uuid} c={c} /> : null))}
+      <Text style={s.note}>Over WalletConnect: the wallet app opens, you approve there. Other EVM wallet: any WalletConnect wallet on this phone.</Text>
+    </View>
+  );
+}
+
+function SolanaChooser({ trade, onConnected, onError }: {
   trade: Trade;
   onConnected?: (address: string) => void;
   /** a failure worth saying (a cancel is not one) */
@@ -76,9 +138,9 @@ export function WalletChooser({ trade, onConnected, onError }: {
   );
 }
 
-function Missing({ c }: { c: Choice }) {
+function Missing({ c }: { c: { name: string; pkg: string | null; via?: string } }) {
   if (!c.pkg) {
-    return <Text style={s.note}>No wallet app with Mobile Wallet Adapter answered on this phone. Phantom or Solflare work on any phone.</Text>;
+    return <Text style={s.note}>{c.via === 'mwa' ? 'No wallet app with Mobile Wallet Adapter answered on this phone. Phantom or Solflare work on any phone.' : 'No WalletConnect wallet app answered on this phone. MetaMask or Trust Wallet work on any phone.'}</Text>;
   }
   return (
     <View style={s.missing}>

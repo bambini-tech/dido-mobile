@@ -65,7 +65,14 @@ runs unchanged.
 
 - **Solana**: Mobile Wallet Adapter (Seed Vault on the Seeker, any MWA wallet
   elsewhere). The judged connect and sign flow.
-- **EVM**: WalletConnect to any EVM wallet app on the phone.
+- **EVM**: WalletConnect to any EVM wallet app on the phone (0.14.0,
+  `src/trade/wc.ts`): WalletConnect's UniversalProvider without its web
+  modal, paired by each wallet app's own link (MetaMask, Trust Wallet,
+  Rainbow, Coinbase Wallet, OKX Wallet) or the plain `wc:` link for any
+  other, announced to wallet.js as EIP-6963 wallets. The project id and the
+  networks come from DiDo's public config at start; reads go to each
+  network's RPC, signatures bring the wallet app up and it sends the person
+  back by `dido://w/wc`.
 - One person, both wallets, linked by sign-in the way DiDo does it.
 
 ## Phases

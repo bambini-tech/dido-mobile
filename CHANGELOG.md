@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.14.0] - 2026-12-08
+
+### Added
+- **EVM wallets on the phone, through WalletConnect.** MetaMask, Trust
+  Wallet, Rainbow, Coinbase Wallet and OKX Wallet connect by name: the
+  wallet app opens on its own link, you approve there and come back to
+  DiDo. **Other EVM wallet** offers every WalletConnect wallet installed.
+  A wallet that is not installed says so, with a way to get it. Every
+  signature is the wallet app's own prompt; DiDo opens it for you.
+- **Both wallets at once.** A Solana and an EVM wallet stay connected side
+  by side. The trade sheet shows them under its head: tap one to
+  disconnect it, or **+ EVM** / **+ SOL** to connect the other kind
+  without leaving the sheet.
+- **Cross-chain trading, as on dido.surf.**
+  - **Pay with**: everything your wallets hold that can pay for the buy,
+    on this network and on your other ones, with what each is worth and
+    why one cannot pay (too little, kept for fees, over the cross-chain
+    limit); search it, paste a token address to pay with any token, or
+    **Let DiDo pick** the cheapest way. The total you can spend, across
+    networks, sits on top.
+  - **Get paid in**: a sale can be paid out on another network.
+  - **Gas for later**: a cross-chain buy into a network where you hold no
+    gas can bring some with it, so you can sell there later.
+  - The trade's **steps** while it lands (confirm, deposit, fill, in your
+    wallet), and what happens if a fill fails (the deposit comes back).
+  - **Details**: the route said in full, the least you get, and slippage
+    of your own (auto, 0.5 %, 1 %, 3 % or any).
+  - A refused trade offers its way out: the other coin, the largest buy
+    your wallets cover, or signing in to receive.
+- The portfolio can connect an EVM wallet too, and a connected EVM wallet
+  joins it as the Seeker's does.
+
+### Changed
+- The trade sheet's button says the whole trade, with what pays and where
+  ("Buy $50 of FIONA with ETH on Base").
+- New dependencies: `@walletconnect/universal-provider` and
+  `@walletconnect/react-native-compat` (2.26.1, pinned), with
+  `expo-application`, `react-native-get-random-values` and
+  `@react-native-community/netinfo`, which they need on a phone.
+
+### Developer notes
+- `src/trade/wc.ts`: WalletConnect's UniversalProvider without its web
+  modal, one shared connection, one EIP-1193 provider per wallet app,
+  announced to wallet.js as EIP-6963 wallets (`dido-wc-<id>`), so the
+  extracted trade modules run unchanged. Pairing opens the wallet's link
+  on `display_uri`; back in the app without approval for 9 s cancels
+  (4001); a session left from an earlier run is ended at start, never
+  reused. `eth_accounts` / `eth_chainId` and network switches answer
+  locally (4902 for a network the wallet did not approve); reads go to the
+  network's RPC; `personal_sign`, `eth_sendTransaction` and
+  `eth_signTypedData_v4` go to the wallet and bring it up. The wallet
+  sends the person back by `dido://w/wc` (`+native-intent` keeps it off
+  the router).
+- The WalletConnect project id and networks come from DiDo's public
+  `/api/config` (`walletconnect`) at start; nothing is hard-coded. Without
+  it, EVM wallets stay off and the sheet says so.
+- `test/wc.test.mjs`: 9 tests against a played WalletConnect provider and
+  through wallet.js itself (found as EIP-6963 wallets, connect, disconnect).
+
 ## [0.13.1] - 2026-12-08
 
 ### Fixed

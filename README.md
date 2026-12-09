@@ -59,20 +59,25 @@ repository is new work, started on 5 December 2026. Built so far (see
   like CoinGecko's and goes full screen, the top holders, the safety checks
   as questions, the pool, and the plan (DiDo's verdict, a price ladder, the score's
   reasons)), haptics, and DiDo's look drawn on the GPU.
-- The portfolio: the Seeker's wallet or any EVM / Solana address, every
-  chain's holdings, value and open PnL, as DiDo shows it.
+- The portfolio: the Seeker's wallet, a connected EVM wallet or any EVM /
+  Solana address, every chain's holdings, value and open PnL, as DiDo shows it.
 - Wallets on any Android phone: Phantom and Solflare through their own
   encrypted app links, the Seeker's Seed Vault and any other wallet through
-  Mobile Wallet Adapter, one chooser for all of them; and the trade sheet
-  that drives DiDo's trade steps from the phone.
+  Mobile Wallet Adapter, and EVM wallets (MetaMask, Trust Wallet, Rainbow,
+  Coinbase Wallet, OKX Wallet or any other) through WalletConnect, paired
+  by each wallet app's own link; both kinds connected at once.
+- The trade sheet that drives DiDo's trade steps from the phone, with
+  dido.surf's cross-chain trading: pay with anything the wallets hold on
+  any network (or a token address pasted in) or let DiDo pick, get paid out
+  on another network, gas for later, the trade's steps as it lands, the
+  route in full and slippage of one's own.
 - CoinGecko's on-chain API as the app's market data, including a relay on
   DiDo's backend that keeps the key off the phone (changes in the DigitalDon
   repository, dated and listed in `NEW_WORK.md`).
 
 Still to come before the deadline (15 December), and not claimed until it is
-in a build: the home-screen widget, alerts, camera scan, WalletConnect for EVM
-wallets on the phone, the Seeker Genesis Token tier and SKR, and dApp Store
-packaging.
+in a build: the home-screen widget, alerts, camera scan, the Seeker Genesis
+Token tier and SKR, and dApp Store packaging.
 
 What already existed before 1 December and is reused, not claimed as new:
 
@@ -83,7 +88,8 @@ What already existed before 1 December and is reused, not claimed as new:
 - DiDo's trade code (`dido/src/trade/`: the trade steps, the backend client,
   sign-in and the check that reads a transaction before the wallet signs).
   The app extracts it at build time and runs it unchanged; the host it runs
-  in, the Mobile Wallet Adapter wallet and the trade sheet are new.
+  in, the Mobile Wallet Adapter, app-link and WalletConnect wallets and the
+  trade sheet are new.
 - The holder map (the wallet cluster map) and DigitalDon's data API. The app
   extracts the map from DigitalDon's source at build time, into a page of its
   own drawn in a WebView; the native reads that feed it and the pane around it
