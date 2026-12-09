@@ -459,7 +459,7 @@ function SourceRow({ trade, st, theme, p, src, busy, onOpen }: { trade: Trade; s
 }
 
 /* A coin's mark: its sign or first letter on a disc, its network's short name beside it. Monochrome. */
-const NET_TAG: Record<string, string> = { robinhood: 'RH', base: 'B', ethereum: 'E', arbitrum: 'A', bsc: 'BN', mantle: 'M', arc: 'AR', solana: 'S' };
+const NET_TAG: Record<string, string> = { robinhood: 'RH', base: 'B', ethereum: 'E', arbitrum: 'A', mantle: 'M', arc: 'AR', solana: 'S' };
 const GLYPH: Record<string, string> = { ETH: 'Ξ', WETH: 'Ξ', USDC: '$', USDG: '$', USDT: '$', DAI: '$', SOL: '◎', WSOL: '◎' };
 function Mark({ theme, symbol, chain }: { theme: Theme; symbol: string; chain: any }) {
   const sym = String(symbol || '?').replace(/^\$/, '');

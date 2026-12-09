@@ -7,7 +7,7 @@
  * cluster scan timed out. The reads run natively and the answers are handed to
  * the page, which never touches the network. A failure says what failed. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated as Fade, Linking, Modal, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -18,6 +18,8 @@ import { FullButton, WIN } from './Window';
 import { Water } from './Water';
 import { theme } from './theme';
 import { TokenLogo } from './bits';
+import { Glass } from './glass';
+import { DRIVER, HOLD } from './mapDriver';
 
 const PAGE = require('../engine/holdermap.generated.js') as string;
 const BASE_MS = 60000, FULL_MS = 120000;   // DiDo's HOLDER_BASE_TIMEOUT_MS / HOLDER_FULL_TIMEOUT_MS
@@ -85,112 +87,11 @@ export function useHolders(info: any | null): Holders | null {
   return h;
 }
 
-/* The page's host: it mounts the map from what the app hands it, keeps the
-   bubbles where they are when the clusters arrive (the block's snapshot and
-   seed hooks, as DiDo does), and reports its own errors back. */
-const DRIVER = `(function () {
-  var stage = document.getElementById('stage'), loader = null, inited = false, mounted = false, last = null;
-  var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  /* a held finger moves the map, never selects its text (Android's Copy / Web search bar) */
-  try { var ns = document.createElement('style'); ns.textContent = 'html,body,#stage,#stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'; document.head.appendChild(ns); } catch (e) {}
-  window.onerror = function (msg, src, line) { post({ t: 'error', msg: String(msg) + (line ? ' @' + line : '') }); };
-  function note(text) { stage.innerHTML = '<p class="mono" style="padding:24px;text-align:center;line-height:1.6">' + String(text).replace(/[&<>]/g, '') + '</p>'; }
-  /* the group pills read "A · 11.3%": the block writes "cluster A", the pill keeps the letter */
-  var watched = null;
-  function shorten(root) {
-    var ns = root.querySelectorAll('.hm-idx .n');
-    for (var i = 0; i < ns.length; i++) {
-      var t = ns[i].firstChild;
-      if (t && t.nodeType === 3 && /^cluster /.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/^cluster /, '');
-    }
-  }
-  function pills() {
-    var idx = stage.querySelector('#holderIndex');
-    if (!idx) return;
-    shorten(idx);
-    if (watched === idx || !window.MutationObserver) return;
-    watched = idx;
-    new MutationObserver(function () { shorten(idx); }).observe(idx, { childList: true, subtree: true });
-  }
-  function mount(data, info) {
-    var api = window.HM.api(), snap = mounted && api && api.snapshot ? api.snapshot() : null;
-    var canvas = stage.querySelector('#holderMapCanvas');
-    if (!canvas) return;
-    /* "scan wallet" on a bubble, as on dido.surf: the app opens its wallet
-       screen. Offered for the addresses the wallet scan reads (EVM, Solana),
-       as DiDo's walletOk does. */
-    var hooks = {
-      walletOk: function (a) { return /^0x[0-9a-fA-F]{40}$/.test(a || '') || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a || ''); },
-      onWallet: function (a) { post({ t: 'wallet', addr: String(a || '') }); }
-    };
-    if (snap) { hooks.seed = snap.seed; hooks.view = snap.view; }
-    window.HM.initHolderMap(canvas, data, info, hooks);
-    mounted = true;
-    var btn = stage.querySelector('#holderFullscreen'); if (btn) btn.hidden = true;
-    var a = window.HM.api(); if (a && a.setFullscreen) a.setFullscreen(true);
-    pills();
-    post({ t: 'mounted', full: !data.pending });
-  }
-  window.DIDO_MAP = { feed: function (st) {
-    try {
-      if (!window.HM) return post({ t: 'error', msg: 'the holder map did not load' });
-      if (!inited) {
-        stage.innerHTML = window.HM.holderSectionShellHtml(true);
-        var l = stage.querySelector('#holderLoader');
-        loader = l ? window.HM.holderLoader(l) : null;
-        if (loader && loader.phase) loader.phase('base');
-        inited = true;
-      }
-      var owners = st.base && st.base.top_owners ? st.base.top_owners.length : 0;
-      if (st.state === 'failed' && !mounted && !owners) { if (loader && loader.stop) loader.stop(); return note(st.note || 'no holder map for this token.'); }
-      var data = st.full ? st.full : (owners ? Object.assign({}, st.base, { pending: true, clusters: [], links: [] }) : null);
-      if (!data) { if (st.base && loader && loader.phase) loader.phase('cluster'); return; }
-      var kind = st.full ? 'full:' + (st.full.age_s || 0) : 'first';
-      if (kind === last) return;
-      last = kind;
-      if (mounted || !loader || !loader.finish) mount(data, st.info);
-      else loader.finish(function () { mount(data, st.info); });
-    } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
-  } };
-  /* "Show on map" in the sheet's holder list: the camera flies to the wallet,
-     framed with its group and wires, and lights them (the block's
-     focusWallet, webapp 2.13.0); an older block opens its card instead. */
-  window.DIDO_MAP.focus = function (addr) {
-    try {
-      var a = window.HM && window.HM.api();
-      if (!a) return;
-      if (a.focusWallet) a.focusWallet(addr);
-      else if (a.openMenu) a.openMenu(addr);
-    } catch (e) { post({ t: 'error', msg: String(e && e.message || e) }); }
-  };
-  post({ t: 'ready' });
-})(); true;`;
-
-/* The host can hold the page's frames while the map is covered (the token
-   page's sheet raised over it, the full-screen chart or map over it), so
-   the hidden map takes no frame from the chart. Set before the page loads,
-   it wraps the browser's requestAnimationFrame: while held, a frame asked for
-   waits in a queue and runs when the map shows again. The block itself is
-   untouched; the map carries on exactly where it stopped. */
-const HOLD = `(function () {
-  var raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
-  var held = false, q = {}, n = 0;
-  window.requestAnimationFrame = function (cb) {
-    if (!held) return raf(cb);
-    n += 1; var id = -n; q[id] = cb; return id;
-  };
-  window.cancelAnimationFrame = function (id) { if (id < 0) delete q[id]; else caf(id); };
-  window.DIDO_HOLD = function (on) {
-    held = !!on;
-    if (held) return;
-    var w = q; q = {};
-    Object.keys(w).forEach(function (k) { raf(w[k]); });
-  };
-})(); true;`;
-
 export type MapCmd = { focus: (addr: string) => void };
 
-function MapView({ info, holders, interactive, onError, onWallet, cmd, still = false }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void; cmd?: React.MutableRefObject<MapCmd | null>; still?: boolean }) {
+function MapView({ info, holders, interactive, onError, onWallet, onDrawn, cmd, still = false }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void;
+  /** the page drew a map: with its groups (full) or only the top holders */
+  onDrawn?: (full: boolean) => void; cmd?: React.MutableRefObject<MapCmd | null>; still?: boolean }) {
   const ref = useRef<any>(null);
   const [ready, setReady] = useState(false);
   const feed = useMemo(() => JSON.stringify({ ...holders, info }), [holders, info]);
@@ -211,6 +112,7 @@ function MapView({ info, holders, interactive, onError, onWallet, cmd, still = f
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') setReady(true);
     else if (m.t === 'wallet' && typeof m.addr === 'string' && (EVM_RE.test(m.addr) || SOL_RE.test(m.addr))) onWallet(m.addr);
+    else if (m.t === 'mounted') onDrawn?.(m.full === true);
     else if (m.t === 'error') onError(String(m.msg || 'the holder map failed'));
   };
   return (
@@ -261,6 +163,82 @@ export function holderFacts(holders: Holders | null): [string, string][] {
   ];
 }
 
+/* While the holders are read and their connections traced, the map says so
+   over itself (decided 2026-12-09): the first bubbles draw in seconds, the
+   groups and the links between wallets come up to two minutes later, and
+   bubbles standing apart must never read as "these wallets are not
+   connected" while that is still being worked out. The bubbles stay visible
+   under a veil; the card says what is done, what is coming, and for how
+   long it has been at it. It lifts when the groups are in, or when tracing
+   them failed (the line above the map then says why). */
+export function MapLoading({ holders, drawn }: { holders: Holders | null;
+  /** the page has drawn the groups: the app holding them is not enough, the page mounts them after its own animation */
+  drawn: boolean }) {
+  const busy = !!holders && (holders.state === 'base' || holders.state === 'full' || (!!holders.full && !drawn));
+  /* React Native's own Animated, not a Reanimated layout animation: over the
+     map's WebView on Android an `entering` fade left the veil at opacity 0,
+     so the bubbles showed bare while the groups were still being traced
+     (seen on the phone, 0.16.0's first build). It stays mounted through its
+     fade-out. */
+  const fade = useRef(new Fade.Value(0)).current;
+  const [shown, setShown] = useState(busy);
+  useEffect(() => {
+    if (busy) setShown(true);
+    const a = Fade.timing(fade, { toValue: busy ? 1 : 0, duration: busy ? 180 : 320, useNativeDriver: true });
+    a.start(({ finished }) => { if (finished && !busy) setShown(false); });
+    return () => a.stop();
+  }, [busy, fade]);
+  const [since, setSince] = useState(0);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const t0 = Date.now();
+    setSince(t0); setNow(t0);
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+  if (!busy && !shown) {
+    // tracing failed after the bubbles were drawn: they stand apart because nothing was traced, not because nothing links them
+    if (holders && holders.state === 'failed' && holders.base) return (
+      <View pointerEvents="none" style={s.loadFail}>
+        <Glass solid radius={14} style={s.loadFailCard}>
+          <Text style={s.loadFailTxt} numberOfLines={2}>Wallet connections could not be traced ({holders.note || 'try again later'}): no groups are shown, which does not mean there are none.</Text>
+        </Glass>
+      </View>
+    );
+    return null;
+  }
+  const tracing = holders!.state !== 'base';
+  const secs = Math.max(0, Math.round((now - since) / 1000));
+  const n = holders!.base && Array.isArray(holders!.base.top_owners) ? holders!.base.top_owners.length : 0;
+  const steps: [string, 'done' | 'now' | 'next'][] = [
+    [n ? `Top holders read · ${n} wallets` : 'Top holders', tracing ? 'done' : 'now'],
+    ['Connections between wallets', tracing ? 'now' : 'next'],
+    ['Groups drawn on the map', 'next'],
+  ];
+  return (
+    <Fade.View pointerEvents={busy ? 'auto' : 'none'} style={[s.loadVeil, { opacity: fade }]} accessibilityLiveRegion="polite"
+      accessibilityLabel={tracing ? 'Tracing connections between wallets' : 'Reading the holders'}>
+      <Glass solid radius={20} style={s.loadCard}>
+        <View style={s.loadHead}>
+          <ActivityIndicator color={theme.ink} />
+          <Text style={s.loadTitle} numberOfLines={1}>{tracing ? 'Tracing wallet connections' : 'Reading the holders'}</Text>
+          <Text style={s.loadTime}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</Text>
+        </View>
+        {steps.map(([t, k]) => (
+          <View key={t} style={s.loadStep}>
+            <Text style={[s.loadMark, k === 'next' && s.loadDim]}>{k === 'done' ? '✓' : k === 'now' ? '●' : '○'}</Text>
+            <Text style={[s.loadStepTxt, k === 'now' && s.loadNow, k === 'next' && s.loadDim]} numberOfLines={1}>{t}</Text>
+          </View>
+        ))}
+        <Text style={s.loadNote}>{tracing
+          ? 'The bubbles are the top wallets. Which of them belong together is still being worked out: groups and links draw in when it is done, usually within a minute or two.'
+          : 'The top wallets first, then how they connect.'}</Text>
+      </Glass>
+    </Fade.View>
+  );
+}
+
 /* The map as the token page's ground (decided 2026-12-07, concept "map
    ground + sheet"): DigitalDon's one implementation, live, filling the screen
    between the token's band and the sheet. A drag moves the map, a pinch zooms
@@ -280,6 +258,9 @@ export function MapGround({ info, holders, token, cmd, still = false }: { info: 
     setWal({ address: addr, chain: token?.chain || '', token: token?.address || '', sym: token?.symbol || '' });
   };
   const [err, setErr] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState(false);       // the page's map has its groups
+  const [drawnFull, setDrawnFull] = useState(false); // the full-screen one's
+  useEffect(() => { if (!open) setDrawnFull(false); }, [open]);
   const insets = useSafeAreaInsets();
   if (!info) return null;
   const line = err || (holders ? stateLine(holders) : 'no holder map for this chain yet');
@@ -291,13 +272,15 @@ export function MapGround({ info, holders, token, cmd, still = false }: { info: 
       </View>
       {holders && <FullButton onPress={() => setOpen(true)} />}
       <View style={{ flex: 1 }}>
-        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} cmd={cmd} still={still || open} />}
+        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={setDrawn} cmd={cmd} still={still || open} />}
+        {!err && <MapLoading holders={holders} drawn={drawn} />}
       </View>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
           <Water />
           <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom }}>
-            {open && holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} />}
+            {open && holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} onDrawn={setDrawnFull} />}
+            {open && !err && <MapLoading holders={holders} drawn={drawnFull} />}
           </View>
           <FullButton open top={insets.top + WIN.inset} onPress={() => setOpen(false)} />
           <View style={[s.bar, { top: insets.top + WIN.inset, height: WIN.btn, right: WIN.btn + WIN.inset * 2 }]}>
@@ -324,4 +307,19 @@ const s = StyleSheet.create({
   bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   barTok: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   barTitle: { color: theme.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  /* the loading screen over the map while its groups are traced */
+  loadVeil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, backgroundColor: 'rgba(12,13,16,0.62)', alignItems: 'center', justifyContent: 'center', padding: 22 },
+  loadCard: { width: '100%', maxWidth: 380, padding: 18, gap: 10 },
+  loadHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 2 },
+  loadTitle: { color: theme.ink, fontSize: 15.5, fontWeight: '700', flex: 1 },
+  loadTime: { color: theme.mute, fontFamily: theme.mono, fontSize: 11, flexShrink: 0 },
+  loadStep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  loadMark: { color: theme.ink, fontFamily: theme.mono, fontSize: 11, width: 14, textAlign: 'center' },
+  loadStepTxt: { color: theme.mute, fontSize: 13, flex: 1 },
+  loadNow: { color: theme.ink, fontWeight: '600' },
+  loadDim: { color: theme.faint },
+  loadNote: { color: theme.mute, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  loadFail: { position: 'absolute', zIndex: 5, left: 14, right: 14, bottom: 14, alignItems: 'center' },
+  loadFailCard: { paddingHorizontal: 14, paddingVertical: 10, maxWidth: 420 },
+  loadFailTxt: { color: theme.ink, fontSize: 12, lineHeight: 17 },
 });

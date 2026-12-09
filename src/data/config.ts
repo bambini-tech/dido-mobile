@@ -29,9 +29,15 @@ export const marketIsCoinGecko = () => market() !== GECKOTERMINAL;
 /** Sent to DiDo's backend so it knows the app (no Origin: a native client, dido-backend 0.38.0). */
 export const APP_HEADER = { 'X-DiDo-Client': 'net.digitaldon.dido' };
 
-export const SUPPORTED = new Set(['solana', 'ethereum', 'eth', 'base', 'bsc', 'robinhood', 'arbitrum', 'mantle', 'arc', 'quai', 'elysium']);
+/* BNB Chain is off in the app (decided 2026-12-09): DigitalDon's sources do not
+   cover it well enough for the holder map and the holder reads, so a BSC token
+   is never offered, opened or listed, and a wallet's BSC holdings are left out
+   of its views. Back on only with those sources in place. */
+export const OFF_CHAINS = new Set(['bsc', 'bnb', 'binance-smart-chain']);
+export const chainOn = (chain: string | null | undefined) => !OFF_CHAINS.has(String(chain || '').toLowerCase());
+export const SUPPORTED = new Set(['solana', 'ethereum', 'eth', 'base', 'robinhood', 'arbitrum', 'mantle', 'arc', 'quai', 'elysium']);
 export const GT_CHAIN: Record<string, string> = {
-  solana: 'solana', ethereum: 'eth', eth: 'eth', base: 'base', bsc: 'bsc', robinhood: 'robinhood',
+  solana: 'solana', ethereum: 'eth', eth: 'eth', base: 'base', robinhood: 'robinhood',
   arbitrum: 'arbitrum', mantle: 'mantle', arc: 'arc', quai: 'quai-network', elysium: 'elysium',
 };
 /* Chains DexScreener does not index: GeckoTerminal is their pair source. */
@@ -40,7 +46,7 @@ export const ADDR_GATE: Record<string, RegExp> = { quai: /^0x00[0-7]/i };
 export const ICON_HOST: Record<string, string> = { quai: 'https://explorer.qu.ai' };
 
 /* The chains the app offers in its chain row, Solana first. */
-export const CHAIN_ROW = ['solana', 'ethereum', 'base', 'bsc', 'arbitrum', 'robinhood', 'mantle', 'arc'];
+export const CHAIN_ROW = ['solana', 'ethereum', 'base', 'arbitrum', 'robinhood', 'mantle', 'arc'];
 
 export const SEARCH_TIMEOUT_MS = 12000;
 export const OHLCV_TIMEOUT_MS = 15000;

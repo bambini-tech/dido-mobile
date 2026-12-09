@@ -39,7 +39,7 @@ async function readWcConfig(): Promise<WcConfig | null> {
   }
   return null;
 }
-const EXPLORER: Record<string, string> = { ethereum: 'https://eth.blockscout.com', base: 'https://base.blockscout.com', robinhood: 'https://robinhoodchain.blockscout.com', arbitrum: 'https://arbitrum.blockscout.com', arc: 'https://explorer.arc.io', bsc: 'https://bscscan.com', mantle: 'https://mantlescan.xyz', solana: 'https://solscan.io' };
+const EXPLORER: Record<string, string> = { ethereum: 'https://eth.blockscout.com', base: 'https://base.blockscout.com', robinhood: 'https://robinhoodchain.blockscout.com', arbitrum: 'https://arbitrum.blockscout.com', arc: 'https://explorer.arc.io', mantle: 'https://mantlescan.xyz', solana: 'https://solscan.io' };
 
 /* ---- the token on screen (the token screen tells) ---- */
 type Current = { read: Read; at: number; price: number | null } | null;

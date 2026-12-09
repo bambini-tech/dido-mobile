@@ -12,7 +12,7 @@
  * are hidden until trusted, per wallet, as DiDo's UNASKED does. */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { BOT_API } from '../data/config';
+import { BOT_API, chainOn } from '../data/config';
 
 export const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
 export const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -97,12 +97,30 @@ const IMG_OK = /^(https:\/\/|data:image\/png;base64,)/;
 /* A scan as the bot sent it -> what the screen draws: every chain's own list
    (so a chain's filter never shows thinner than it is), natives included,
    the bot's dust floor (under a dollar), unasked tokens flagged. */
+/* The wallet's PnL without a chain the app leaves out: the bot's roll-up is
+   the sum of each chain's own, so it is summed again from the chains shown. */
+function rollup(d: any): any {
+  const all = d.pnl && typeof d.pnl === 'object' && num(d.pnl.unrealized_usd) != null ? d.pnl : null;
+  const chains: any[] = Array.isArray(d.chains) ? d.chains : [];
+  if (!all || !chains.some((c: any) => c && !chainOn(c.chain))) return all;
+  const kept = chains.filter((c: any) => c && chainOn(c.chain));
+  const covered = kept.map((c: any) => c.pnl).filter((x: any) => x && typeof x === 'object' && num(x.unrealized_usd) != null && num(x.basis_usd) != null);
+  if (!covered.length) return null;
+  const basis = covered.reduce((t: number, x: any) => t + num(x.basis_usd)!, 0);
+  const unrealized = covered.reduce((t: number, x: any) => t + num(x.unrealized_usd)!, 0);
+  return {
+    basis_usd: basis, unrealized_usd: unrealized, pct: basis > 0 ? unrealized / basis * 100 : null,
+    positions: covered.reduce((t: number, x: any) => t + (num(x.positions) || 0), 0),
+    positions_total: kept.reduce((t: number, c: any) => t + (Array.isArray(c.holdings) ? c.holdings.length : 0), 0),
+  };
+}
+
 function trim(d: any, at: number): Scan {
   const rows: Row[] = [];
   const chains: Scan['chains'] = [];
   const coinLogo = new Map<string, string>((Array.isArray(d.holdings) ? d.holdings : []).filter((h: any) => h && h.native === true && typeof h.logo === 'string').map((h: any) => [h.chain, h.logo]));
   for (const c of Array.isArray(d.chains) ? d.chains : []) {
-    if (!c || typeof c.chain !== 'string') continue;
+    if (!c || typeof c.chain !== 'string' || !chainOn(c.chain)) continue; // BNB Chain is off in the app (data/config.ts)
     let total = 0;
     const push = (h: any, native: boolean) => {
       const usd = num(h.usd);
@@ -122,13 +140,13 @@ function trim(d: any, at: number): Scan {
   }
   rows.sort((a, b) => b.usd - a.usd);
   chains.sort((a, b) => b.total - a.total);
-  const p = d.pnl && typeof d.pnl === 'object' && num(d.pnl.unrealized_usd) != null ? d.pnl : null;
+  const p = rollup(d);
   return {
     at, total: chains.reduce((t, c) => t + c.total, 0),
     pnl: p ? { usd: p.unrealized_usd, pct: num(p.pct), basis: num(p.basis_usd) || 0, n: num(p.positions) || 0, of: num(p.positions_total) || 0 } : null,
     pnlPending: !!d.pnl_pending, chains, rows,
     dust: num(d.dust) || 0, dustUsd: num(d.dust_usd) || 0, nfts: num(d.nft_count) || 0,
-    failed: (Array.isArray(d.failed_chains) ? d.failed_chains : []).map((x: any) => str(typeof x === 'string' ? x : x && x.chain, 24)).filter(Boolean),
+    failed: (Array.isArray(d.failed_chains) ? d.failed_chains : []).map((x: any) => str(typeof x === 'string' ? x : x && x.chain, 24)).filter((x: string) => !!x && chainOn(x)),
     notes: (Array.isArray(d.notes) ? d.notes : []).filter((x: any) => typeof x === 'string').slice(0, 4).map((x: string) => x.slice(0, 200)),
     name: str(d.ens || d.name, 60) || null,
   };

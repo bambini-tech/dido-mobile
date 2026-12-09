@@ -84,3 +84,13 @@ test('the version agrees everywhere and has its release notes', async () => {
   assert.ok(notesFor(v, read('CHANGELOG.md')), `CHANGELOG.md has no "## [${v}] - YYYY-MM-DD" section`);
   assert.equal(notesFor('9.9.9', '## [9.9.9] - 2026-01-01\n\n### Fixed\n- a\n\n## [9.9.8] - 2025-12-31\n- b\n'), '### Fixed\n- a');
 });
+
+test('BNB Chain stays off in the app (decided 2026-12-09)', () => {
+  const cfg = read('src/data/config.ts');
+  const listOf = (name) => (cfg.match(new RegExp(`export const ${name}[^;]*;`, 's')) || [''])[0];
+  assert.match(listOf('OFF_CHAINS'), /'bsc'/, 'bsc is in OFF_CHAINS');
+  for (const name of ['SUPPORTED', 'GT_CHAIN', 'CHAIN_ROW']) assert.doesNotMatch(listOf(name), /\bbsc\b/i, `${name} leaves bsc out`);
+  // every way in is gated: a link, the watchlist, opened lately, a wallet's holdings
+  assert.match(read('src/app/token/[chain]/[address].tsx'), /chainOn\(/);
+  for (const f of ['src/state/watch.ts', 'src/state/recent.ts', 'src/state/book.ts']) assert.match(read(f), /chainOn\(/, f);
+});
