@@ -3,6 +3,7 @@
  * widget and alerts read it. Bounded: at most MAX rows. */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { chainOn } from '../data/config';
 
 export type WatchRow = {
   chain: string;
@@ -19,6 +20,8 @@ export type WatchRow = {
 const KEY = 'dido.watch.v1';
 const MAX = 50;
 let rows: WatchRow[] = [];
+/* Rows on a chain the app has switched off (data/config.ts OFF_CHAINS): kept on the phone, not shown, back when the chain is. */
+let off: WatchRow[] = [];
 let loaded = false;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach(f => f());
@@ -29,15 +32,17 @@ export async function loadWatch() {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    rows = Array.isArray(parsed) ? parsed.slice(0, MAX) : [];
-  } catch { rows = []; }
+    const all: WatchRow[] = Array.isArray(parsed) ? parsed.slice(0, MAX) : [];
+    rows = all.filter(r => r && chainOn(r.chain));
+    off = all.filter(r => r && !chainOn(r.chain));
+  } catch { rows = []; off = []; }
   loaded = true;
   emit();
 }
 
 async function save() {
   emit();
-  try { await AsyncStorage.setItem(KEY, JSON.stringify(rows)); } catch { /* kept in memory until the next save */ }
+  try { await AsyncStorage.setItem(KEY, JSON.stringify([...rows, ...off].slice(0, MAX))); } catch { /* kept in memory until the next save */ }
 }
 
 export function isWatched(chain: string, address: string) {

@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.16.0] - 2026-12-09
+
+### Added
+- **The holder map says when it is still working.** The top wallets draw
+  in seconds, but which of them belong together takes up to a minute or
+  two to trace. Until it is done, the bubbles stay visible under a veil,
+  and a card over them says what is happening:
+  - its steps: top holders read, connections being traced, groups still to
+    draw;
+  - how long it has been at it;
+  - that the bubbles standing apart do not yet mean the wallets are
+    unconnected.
+  It lifts as the groups draw in. The same card shows on the full-screen
+  map. If tracing fails, a note on the map says that no groups are shown
+  because none could be traced, not because there are none.
+
+### Fixed
+- **Pinch zoom on the holder map follows your fingers.** It used to race
+  ahead of them: a small spread shot far in, and closing the fingers did
+  not bring it back. Now the map zooms exactly as far as the fingers
+  spread, in and out, so a spot is easy to zoom onto (DigitalDon webapp
+  2.13.1, the map's own fix).
+- **A Phantom sale on Solana is no longer refused** because Phantom added
+  its own safety checks to the transaction (DiDo 0.103.1's fix, now in the
+  app's trade modules).
+
+### Removed
+- **BNB Chain is off in the app for now.** DigitalDon's sources do not
+  cover BSC well enough for the holder map and the holder reads, so the app
+  no longer offers what it cannot show in full:
+  - BSC tokens no longer appear in Trending, the home field, the board's
+    lists or search.
+  - A link to a BSC token says the app does not cover BNB Chain yet,
+    instead of opening a page without its holders.
+  - Watch and Opened lately no longer list BSC tokens. Watched ones stay
+    saved on the phone and come back when BSC does.
+  - A wallet's BSC holdings are left out of the portfolio and the wallet
+    sheet, and its value and open PnL are summed from the other chains.
+
+### Developer notes
+- `src/data/config.ts`: `OFF_CHAINS` (`bsc`, with its aliases) and
+  `chainOn()`. `bsc` is out of `SUPPORTED`, `GT_CHAIN` and `CHAIN_ROW`, so
+  the pipeline's pair resolution, search and the board filter (all on
+  `SUPPORTED`) drop it.
+- Gated with `chainOn()`:
+  - the token route, before any read;
+  - `state/watch.ts` (off rows kept aside and saved back);
+  - `state/recent.ts`;
+  - `state/book.ts`'s `trim`, which handles both the portfolio and the wallet sheet.
+- `book.ts`'s `rollup()` sums the wallet's PnL again from the chains still
+  shown (the bot's roll-up is a sum of each chain's own); with no per-chain
+  PnL to sum it says none rather than a figure that counts hidden holdings.
+- `ui/HolderMap.tsx` `MapLoading`: drawn over `MapView` (the page's map
+  and the full-screen one) while `useHolders` is in `base` or `full`, and
+  after the groups arrive until the page says it drew them (`mounted` with
+  `full: true`, handed up through `MapView`'s new `onDrawn`).
+  It fades in and out with React Native's own `Animated` (a Reanimated
+  `entering` fade left it invisible over the WebView on Android), stays
+  mounted through the fade-out, sits at zIndex 5 and blocks touches. A
+  failed tracing with the base drawn gets the bottom note instead.
+- Fixed: a map could end up without its groups. The page's driver called
+  the loader's `finish` once for the top holders and again for the groups.
+  The second call answered at once, then the first one's late callback
+  drew the groupless map over the grouped one. The driver now waits out
+  the one fade and draws whatever arrived last (`want`, `fading`). The
+  driver and its frame hold moved to `ui/mapDriver.ts`.
+  `test/mapdriver.test.mjs` plays the race against a stub block, and it
+  fails on the old driver.
+- `engine.lock` moves to DigitalDon 675d90e (webapp 2.13.1, dido
+  0.103.2). The holder map's pinch scales from the zoom it started at,
+  instead of compounding on every move. Measured in Chromium: a 1.1x
+  finger spread read 170% before and 110% after. The trade modules carry
+  DiDo 0.103.1's Lighthouse guard check (`verify.js`, `flow.js`), with no
+  new host needs.
+- `test/repo.test.mjs` holds BSC off: it must stay in `OFF_CHAINS`, stay
+  out of the three lists, and every way in must stay gated.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added

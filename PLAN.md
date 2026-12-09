@@ -12,10 +12,11 @@ the story: point the camera at an address, pay from the Seed Vault in SOL for
 a token on any chain, keep the watchlist on the home screen, get an alert when
 a token enters its buy zone.
 
-It is **multi-chain**, like DigitalDon: Solana, Ethereum, Base, BSC, Arbitrum,
+It is **multi-chain**, like DigitalDon: Solana, Ethereum, Base, Arbitrum,
 Mantle, Robinhood Chain and Arc. Solana is home: the default chain, the
 payment rail (SOL and USDC pay for tokens on every chain), and the wallet the
-phone signs with (Mobile Wallet Adapter, Seed Vault).
+phone signs with (Mobile Wallet Adapter, Seed Vault). BNB Chain is off for now (2026-12-09):
+DigitalDon's sources do not cover its holders well enough for the holder map.
 
 ## What it reuses, and how
 

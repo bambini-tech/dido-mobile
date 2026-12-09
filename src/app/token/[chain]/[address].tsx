@@ -18,7 +18,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { DD, type Frame } from '../../../engine';
-import { BOT_API, SUPPORTED, TIMEFRAMES, type Timeframe } from '../../../data/config';
+import { BOT_API, SUPPORTED, TIMEFRAMES, chainOn, type Timeframe } from '../../../data/config';
 import { getJsonOnce } from '../../../data/http';
 import { analyzePair, fetchChartOhlcv, findPinned, infoFor, type Read } from '../../../data/pipeline';
 import { heldPair } from '../../../state/pairs';
@@ -124,6 +124,9 @@ function useSettled() {
   return settled;
 }
 
+/* A link to a token on a chain the app has switched off (data/config.ts OFF_CHAINS): said plainly, not as a failure. */
+const OFF_MSG = 'Its holders cannot be mapped well enough there yet, so DiDo Mobile leaves its tokens out for now.';
+
 export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
   const theme = useTheme();
@@ -147,6 +150,8 @@ export default function TokenScreen() {
     const now = (s: string) => { at = s; if (me === runId.current) setStep(s); };
     try {
       now('finding the pool');
+      // BNB Chain is off in the app (data/config.ts): a link to one of its tokens says so
+      if (!chainOn(String(chain))) { setErr(OFF_MSG); return; }
       let pair = heldPair(String(chain), String(address));
       if (!pair) {
         const found = await findPinned(String(chain).toLowerCase(), String(address));
@@ -343,9 +348,11 @@ export default function TokenScreen() {
         {!info && !err && <View style={st.loading}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
         {err && (
           <Glass solid style={st.errBox} radius={20}>
-            <Text style={[st.errTitle, { color: theme.ink }]}>This token did not load.</Text>
+            <Text style={[st.errTitle, { color: theme.ink }]}>{err === OFF_MSG ? 'BNB Chain is not in DiDo Mobile yet.' : 'This token did not load.'}</Text>
             <Text style={[st.err, { color: theme.mute, fontFamily: theme.mono }]} selectable>{err}</Text>
-            <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+            {err === OFF_MSG
+              ? <Pill small label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+              : <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />}
           </Glass>
         )}
       </View>
