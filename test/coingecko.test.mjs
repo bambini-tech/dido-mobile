@@ -108,7 +108,7 @@ const GT = {
     return { chainId: chain, pairAddress: pool.attributes.address, baseToken: { address: t.address, symbol: t.symbol }, priceChange: { h24: 1 } };
   },
 };
-const disc = load('src/data/discover.ts', { '../engine': { GT }, './config': config, './http': { getJson: async () => ({}) } });
+const disc = load('src/data/discover.ts', { '../engine': { GT }, './config': config, './http': { getJson: async () => ({}) }, './market': { poolsMulti: async () => [] } });
 
 function payload(rows) {
   return {
@@ -134,6 +134,6 @@ test('discover: "new" leaves out majors and stables paired in a new pool', () =>
 
 test('discover: the relay-only lists hide when the market is keyless', () => {
   assert.deepEqual(disc.discoverTabs().map(t => t.kind), ['trending', 'gainers', 'new', 'searched']);
-  const keyless = load('src/data/discover.ts', { '../engine': { GT }, './config': { ...config, marketIsCoinGecko: () => false }, './http': { getJson: async () => ({}) } });
+  const keyless = load('src/data/discover.ts', { '../engine': { GT }, './config': { ...config, marketIsCoinGecko: () => false }, './http': { getJson: async () => ({}) }, './market': { poolsMulti: async () => [] } });
   assert.deepEqual(keyless.discoverTabs().map(t => t.kind), ['trending']);
 });

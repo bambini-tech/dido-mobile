@@ -85,7 +85,7 @@ function Row({ p, kind, first }: { p: Pair; kind: DiscoverKind; first: boolean }
       </View>
       <View style={st.discRight}>
         <Text style={st.discPx} numberOfLines={1}>{p.priceUsd != null ? DD.fmtPrice(+p.priceUsd) : '–'}</Text>
-        <Text style={st.discChg} numberOfLines={1}>{pct(chg)}</Text>
+        {p.priceUsd != null && <Text style={st.discChg} numberOfLines={1}>{pct(chg)}</Text>}
       </View>
     </Pressable>
   );

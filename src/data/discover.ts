@@ -16,6 +16,7 @@
 import { GT } from '../engine';
 import { CHAIN_ROW, GT_CHAIN, chainOn, market, marketIsCoinGecko } from './config';
 import { getJson } from './http';
+import { poolsMulti } from './market';
 import type { Pair } from './pipeline';
 
 export type DiscoverKind = 'trending' | 'gainers' | 'new' | 'searched';
@@ -63,6 +64,18 @@ export function discoverPairs(payload: any, kind: DiscoverKind): Pair[] {
   return out.slice(0, 12);
 }
 
+/* Trending search answers pools without their price or change: one batched
+   pool read per chain fills them in (a list of ten is one or two reads). */
+async function priced(rows: Pair[]): Promise<Pair[]> {
+  const byChain = new Map<string, string[]>();
+  for (const p of rows) byChain.set(p.chainId, [...(byChain.get(p.chainId) || []), p.pairAddress]);
+  const full = new Map<string, Pair>();
+  await Promise.all([...byChain].map(async ([chain, pools]) => {
+    try { for (const p of await poolsMulti(chain, pools)) full.set(`${chain}:${String(p.pairAddress).toLowerCase()}`, p); } catch { /* keep the list as it came */ }
+  }));
+  return rows.map(p => full.get(`${p.chainId}:${String(p.pairAddress).toLowerCase()}`) || p);
+}
+
 const TTL = 90000;
 const memo = new Map<string, { at: number; rows: Pair[] }>();
 
@@ -71,7 +84,8 @@ export async function readDiscover(kind: DiscoverKind, fresh = false): Promise<P
   const url = `${market()}/${PATH[kind]()}`;
   const hit = memo.get(url);
   if (!fresh && hit && Date.now() - hit.at < TTL) return hit.rows;
-  const rows = discoverPairs(await getJson(url), kind);
+  let rows = discoverPairs(await getJson(url), kind);
+  if (kind === 'searched') rows = await priced(rows);
   memo.set(url, { at: Date.now(), rows });
   if (memo.size > 16) memo.delete(memo.keys().next().value as string);
   return rows;
