@@ -5,10 +5,17 @@
  * room they have to the sell level (targetY), a pick in the buy zone ringed,
  * its ring of light the share of the planned move still ahead (roomLeft).
  * Pinch zooms where the fingers are, a drag moves the field, a tap shows a
- * bubble's card and a second tap opens the token. Mirrors DiDo 0.102.0. */
+ * bubble's card and a second tap opens the token. Mirrors DiDo 0.102.0.
+ *
+ * The map (0.14.0): a pick's height is its room to the sell level, as in
+ * DiDo, and across it sits by its last hour (left falling, right rising,
+ * the middle flat), so where a bubble sits says something both ways. Faint
+ * guides mark +25 / +50 / +100 % and the flat hour, and the axes say what
+ * they mean. A pick that moves glides to its new place. Each pick carries
+ * its token's logo inside the glass. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Circle, DashPathEffect, Group, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, usePathValue, vec } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Group, Image as SkImage, Line, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, rect, rrect, useImage, usePathValue, vec } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Easing, cancelAnimation, useDerivedValue, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,6 +27,10 @@ export type GNode = {
   k: string; chain: string; address: string; symbol: string; lit: boolean;
   liq?: number; up?: number | null; left?: number | null; state?: string; word?: string; img?: string | null;
   top10?: number | null; support?: boolean;
+  /** the last hour's change, %: where the map places a pick across */
+  mom?: number | null;
+  /** the pick's plan on its lane, its lane, score and name (the tap card, ★ Watch) */
+  plan?: import('../data/board').Plan | null; lane?: string; score?: number | null; name?: string | null;
 };
 type Placed = GNode & { x: number; y: number; r: number; box?: [number, number, number] };
 
@@ -29,6 +40,12 @@ const FAINT_MIN_R = 1.8;
 const LIT_MIN_S = 0.85;         // a pick keeps a size a thumb can find on a phone         // a let-go token stays a visible dot on a phone's scale
 const DOUBLE_MS = 300, DOUBLE_SLOP = 28;   // two taps this close in time and place are a double tap
 const NAMES_MAX = 220;           // names drawn in the full-screen field, the deepest pools first
+const MOM_SCALE = 12;            // a 12 % hour sits about 7/8 of the way across
+const GLIDE_MS = 900;            // a pick that moves glides there
+/** where a pick sits across, 0 (falling) to 1 (rising), 0.5 flat; null: its hour is unknown */
+const across = (n: GNode) => (n.mom == null || !isFinite(+n.mom) ? null : 0.5 + 0.5 * Math.tanh(+n.mom / MOM_SCALE));
+/** the upside's height in the field (DiDo's targetY): shared by the picks and the guides */
+const upY = (up: number, lo: number, hi: number) => lo + (1 - clamp((up - 15) / 120, 0, 1)) * (hi - lo) * 0.8;
 const litR = (n: GNode) => 1.35 * (6 + 4.5 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6));
 const faintR = (n: GNode) => 2.5 + 2.2 * clamp(Math.log10(n.liq || 20000) - 4, 0, 6);
 function rng(str: string) {
@@ -75,12 +92,14 @@ function layout(nodes: GNode[], W: number, H: number, pad: { top: number; bottom
   const out: Placed[] = [];
   for (const n of lit.concat(faint)) {
     const r = n.lit ? Math.max(s, LIT_MIN_S) * Math.max(litR(n), fMax * LIT_OVER) : Math.max(FAINT_MIN_R, s * faintR(n));
-    const rnd = rng(n.k);
-    const x = 16 + r + rnd() * (W - 32 - 2 * r);
+    const rnd = rng(n.k), rx = rnd();
+    /* a pick across by its hour (unknown: near the middle, seeded), a let-go token anywhere */
+    const f = n.lit ? across(n) : null;
+    const x = 16 + r + (n.lit ? (f != null ? f : 0.5 + (rx - 0.5) * 0.16) : rx) * (W - 32 - 2 * r);
     let y: number;
     if (n.lit) {
       const lo = top + r + 14 * s, hi = Math.max(lo, bottom - r - 34 * s);
-      y = lo + (1 - clamp(((n.up || 0) - 15) / 120, 0, 1)) * (hi - lo) * 0.8;
+      y = upY(n.up || 0, lo, hi);
     } else y = top + (0.08 + rnd() * 0.86) * (bottom - top);
     /* a pick's whole footprint (DiDo's litBox): half its width (the ring or the
        capsule), how far it reaches up (the ring) and down (the capsule) */
@@ -141,7 +160,8 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   const shown = useMemo(() => (mode === 'board' ? nodes.filter(n => n.lit) : nodes), [nodes, mode]);
   /* the layout moves only when the set of bubbles does, never when a price
      refresh changes a card's words: a refresh redraws in place */
-  const shape = useMemo(() => shown.map(n => `${n.k}:${n.lit ? 1 : 0}:${n.liq || 0}:${n.up ?? ''}`).join('|'), [shown]);
+  // the hour counts in tenths of the way across: a pick moves (and glides) when its hour does, not on every tick
+  const shape = useMemo(() => shown.map(n => { const f = n.lit ? across(n) : null; return `${n.k}:${n.lit ? 1 : 0}:${n.liq || 0}:${n.up ?? ''}:${f == null ? '' : Math.round(f * 10)}`; }).join('|'), [shown]);
   const geo = useMemo(() => (width > 0 && height > 0 ? layout(shown, width, height, { top: padTop, bottom: padBottom, faint: full ? FAINT_MAX_FULL : FAINT_MAX }, fonts) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shape, width, height, padTop, padBottom, full]);
@@ -203,6 +223,17 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     }
   });
   const namesOpacity = useDerivedValue(() => clamp((k.value - 2.4) / 1.6, 0, 1) * 0.6);
+
+  /* the map's guides, in the field (they zoom with it): +25 / +50 / +100 %
+     at the height a pick of the usual size with that upside sits, and the
+     flat hour down the middle */
+  const guide = useMemo(() => {
+    const ls = geo.filter(p => p.lit);
+    if (!ls.length) return null;
+    const rr = ls.reduce((a, p) => a + p.r, 0) / ls.length;
+    const lo = padTop + rr + 14 * sc, hi = Math.max(lo, height - padBottom - rr - 34 * sc);
+    return { rows: [100, 50, 25].map(u => ({ u, y: Math.round(upY(u, lo, hi)) + 0.5 })), top: padTop + 6, bottom: height - padBottom };
+  }, [geo, padTop, padBottom, height, sc]);
 
   const [sel, setSel] = useState<string | null>(null);
   const selRef = useRef<string | null>(null);
@@ -287,6 +318,19 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
       <View style={{ width, height }} collapsable={false}>
         <Canvas style={StyleSheet.absoluteFill}>
           <Group transform={transform}>
+            {guide && fonts && (
+              <Group opacity={opacity}>
+                {guide.rows.map(g => (
+                  <Line key={g.u} p1={vec(8, g.y)} p2={vec(width - 8, g.y)} color={theme.ink} opacity={0.07} strokeWidth={1}>
+                    <DashPathEffect intervals={[2, 4]} />
+                  </Line>
+                ))}
+                <Line p1={vec(width / 2, guide.top)} p2={vec(width / 2, guide.bottom)} color={theme.ink} opacity={0.06} strokeWidth={1}>
+                  <DashPathEffect intervals={[2, 4]} />
+                </Line>
+                {guide.rows.map(g => <GuideLabel key={g.u} x={10} y={g.y - 4} text={`+${g.u}%`} k={k} font={fonts.word} />)}
+              </Group>
+            )}
             <Group opacity={opacity}>
               <Path path={faintPath} color={theme.ink} opacity={full ? 0.09 : 0.075} />
               <Path path={faintPath} color={theme.ink} style="stroke" strokeWidth={0.75} opacity={0.22} />
@@ -306,11 +350,49 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
               <Pick key={p.k} p={p} i={lit.indexOf(p)} s={sc} clock={clock} k={k} rise={rise} hot={sel === p.k} fonts={fonts} />
             ))}
           </Group>
+          {guide && fonts && <Axes width={width} top={padTop} bottom={height - padBottom} font={fonts.word} />}
         </Canvas>
       </View>
     </GestureDetector>
   );
 }
+
+/* A guide's figure: in the field beside its line, kept at reading size at any zoom. */
+function GuideLabel({ x, y, text, k, font }: { x: number; y: number; text: string; k: SharedValue<number>; font: NonNullable<Fonts>['word'] }) {
+  const at = useDerivedValue(() => [{ translateX: x }, { translateY: y }, { scale: 1 / k.value }]);
+  return <Group transform={at}><SkText x={0} y={0} text={text} font={font} color={theme.ink} opacity={0.34} /></Group>;
+}
+
+/* The map's two axes, in words on the glass (fixed to the window, not the
+   field): up is room to the sell level, across is the last hour. The arrows
+   are drawn, so no font has to carry them. */
+const AXIS_A = 0.42;
+function Axes({ width, top, bottom, font }: { width: number; top: number; bottom: number; font: NonNullable<Fonts>['word'] }) {
+  const up = 'MORE ROOM TO THE SELL LEVEL', fall = 'FALLING 1H', rise = 'RISING 1H';
+  const wr = font.measureText(rise).width;
+  const yTop = top + 2, yBot = bottom + 14;
+  const arrows = useMemo(() => {
+    const b = Skia.PathBuilder.Make();
+    const ux = 17, uy = yTop - 3.5;                       // up, before the top words
+    b.moveTo(ux, uy + 4).lineTo(ux, uy - 4).moveTo(ux - 3, uy - 1).lineTo(ux, uy - 4).lineTo(ux + 3, uy - 1);
+    const ly = yBot - 3.5;                                // left, before FALLING
+    b.moveTo(22, ly).lineTo(14, ly).moveTo(17, ly - 3).lineTo(14, ly).lineTo(17, ly + 3);
+    const rx = width - 14;                                // right, after RISING
+    b.moveTo(rx - 8, ly).lineTo(rx, ly).moveTo(rx - 3, ly - 3).lineTo(rx, ly).lineTo(rx - 3, ly + 3);
+    return b.build();
+  }, [width, yTop, yBot]);
+  return (
+    <Group opacity={AXIS_A}>
+      <Path path={arrows} style="stroke" strokeWidth={1.1} strokeCap="round" strokeJoin="round" color={theme.ink} />
+      <SkText x={26} y={yTop} text={up} font={font} color={theme.ink} />
+      <SkText x={28} y={yBot} text={fall} font={font} color={theme.ink} />
+      <SkText x={width - 28 - wr} y={yBot} text={rise} font={font} color={theme.ink} />
+    </Group>
+  );
+}
+
+/** a token logo at the size a bubble needs: DexScreener's CDN serves it smaller on request */
+const logoUri = (u?: string | null) => (u ? u.replace(/([?&])width=\d+&height=\d+/, '$1width=128&height=128') : null);
 
 /* ── a pick, drawn as glass (DiDo 0.80.0) ──
    Ink, white light and black shadow by opacity only: the brand's monochrome,
@@ -342,13 +424,24 @@ function grainPath(n: Placed) {
 function Pick({ p, i, s, clock, k, rise, hot, fonts }: {
   p: Placed; i: number; s: number; clock: SharedValue<number>; k: SharedValue<number>; rise: SharedValue<number>; hot: boolean; fonts: Fonts;
 }) {
-  const X = p.x, Y = p.y, r = p.r, ra = r + 8 * s;
-  const grain = useMemo(() => grainPath(p), [p.k, X, Y, r, p.top10]);
-  const rim = useMemo(() => { const q = r - 1.6; return Skia.PathBuilder.Make().addArc({ x: X - q, y: Y - q, width: 2 * q, height: 2 * q }, 27, 126).build(); }, [X, Y, r]);
+  /* drawn round its own centre, placed by `ax`/`ay`: a pick whose hour
+     moves it glides to its new place instead of jumping */
+  const X = 0, Y = 0, r = p.r, ra = r + 8 * s;
+  const ax = useSharedValue(p.x), ay = useSharedValue(p.y);
+  useEffect(() => {
+    ax.value = withTiming(p.x, { duration: GLIDE_MS, easing: Easing.inOut(Easing.cubic) });
+    ay.value = withTiming(p.y, { duration: GLIDE_MS, easing: Easing.inOut(Easing.cubic) });
+  }, [p.x, p.y]);
+  const grain = useMemo(() => grainPath(Object.assign({}, p, { x: 0, y: 0 })), [p.k, r, p.top10]);
+  const rim = useMemo(() => { const q = r - 1.6; return Skia.PathBuilder.Make().addArc({ x: X - q, y: Y - q, width: 2 * q, height: 2 * q }, 27, 126).build(); }, [r]);
+  /* the token's logo inside the glass, under its light; a logo that does not load leaves the plain glass and its grain */
+  const logo = useImage(logoUri(p.img), () => {});
+  const lr = r * 0.9;
+  const logoClip = useMemo(() => rrect(rect(-lr, -lr, 2 * lr, 2 * lr), lr, lr), [lr]);
   /* the drift and the breath, on the UI thread; a fresh field rises from under its place */
   const drift = useDerivedValue(() => {
     const t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
-    return [{ translateX: Math.sin(t * 0.21 + i * 1.7) * 3.2 * c }, { translateY: Math.cos(t * 0.17 + i * 2.3) * 2.6 * c + (1 - rise.value) * 34 }];
+    return [{ translateX: ax.value + Math.sin(t * 0.21 + i * 1.7) * 3.2 * c }, { translateY: ay.value + Math.cos(t * 0.17 + i * 2.3) * 2.6 * c + (1 - rise.value) * 34 }];
   });
   const breath = useDerivedValue(() => [{ scale: 1 + 0.025 * Math.sin(clock.value / 1000 * 0.9 + i * 1.3) }]);
   const shown = useDerivedValue(() => Math.min(1, rise.value * 1.6));
@@ -382,11 +475,16 @@ function Pick({ p, i, s, clock, k, rise, hot, fonts }: {
         <Circle cx={X} cy={Y} r={r * 2.2}><RadialGradient c={vec(X, Y)} r={r * 2.2} colors={[I_(hot ? 0.11 : 0.075), I_(hot ? 0.11 : 0.075), I_(0)]} positions={[0, 0.36, 1]} /></Circle>
         {/* the body: a dark floor, then the light falling from the top left */}
         <Circle cx={X} cy={Y} r={r} color={K_(0.42)} />
+        {logo && (
+          <Group clip={logoClip} opacity={hot ? 1 : 0.9}>
+            <SkImage image={logo} x={-lr} y={-lr} width={2 * lr} height={2 * lr} fit="cover" />
+          </Group>
+        )}
         <Circle cx={X} cy={Y} r={r}>
           <TwoPointConicalGradient start={vec(X - r * 0.32, Y - r * 0.42)} startR={r * 0.04} end={vec(X, Y)} endR={r * 1.02}
             colors={[I_(0.22), I_(0.075), I_(0.03), I_(0.13)]} positions={[0, 0.45, 0.84, 1]} />
         </Circle>
-        <Path path={grain} color={theme.ink} opacity={0.55} />
+        {!logo && <Path path={grain} color={theme.ink} opacity={0.55} />}
         {/* the rim, the specular light, the outline */}
         <Path path={rim} color={W_(0.16)} style="stroke" strokeWidth={1.4} />
         <Circle cx={X} cy={Y} r={r - 1} color={W_(0.07)} style="stroke" strokeWidth={0.75} />

@@ -257,9 +257,10 @@ function Stage({ board, err, rows, q, width, height, retry }: { board: Board | n
             <Glass solid style={{ padding: 16 }} radius={20}>
               <Text style={st.helpTxt}>
                 Every few hours DiDo reads hundreds of fresh tokens. The bright glass bubbles are its picks: tokens at a good entry
-                right now, bigger with more liquidity, higher with more room to grow. The ring of light shows how much of the planned move
-                is still ahead. The small bubbles were read and passed over. Tap a bubble for its card, double-tap to open its full scan,
-                pinch to zoom; the button in the corner opens it on the whole screen.
+                right now, each with its logo, bigger with more liquidity. Higher means more room to the sell level; to the right it rose
+                over the last hour, to the left it fell. The ring of light shows how much of the planned move is still ahead. The small
+                bubbles were read and passed over. Tap a bubble for its card (its last 24 hours, where the price sits, ★ Watch),
+                double-tap to open its full scan, pinch to zoom; the button in the corner opens it on the whole screen.
               </Text>
             </Glass>
           </Pressable>

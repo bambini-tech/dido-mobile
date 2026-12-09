@@ -50,8 +50,11 @@ repository is new work, started on 5 December 2026. Built so far (see
 `CHANGELOG.md` for each build):
 
 - The native Android app: the home (trending, the garden field of the entry
-  board's tokens drawn as glass with its ring of light and full screen to fly
-  through, the watchlist and its verdicts, opened lately), search, the
+  board's tokens drawn as glass with its ring of light and each token's logo,
+  laid out as a map (up: room to the sell level; across: the last hour), a
+  tap card with the token's last 24 hours and where its price sits between
+  the buy zone and the sell level, and full screen to fly through, the
+  watchlist and its verdicts, opened lately), search, the
   token screen (the live wallet cluster map as the ground of the screen,
   any holder's wallet scanned from it in a sheet over the page, and a sheet over it that rests on
   the price, market cap and Buy / Sell and drags up to five pages
