@@ -21,27 +21,57 @@ your browser when asked. Built for the Solana Seeker; runs on any arm64
 Android phone. Test builds are signed with a development key; the dApp Store
 build will be release-signed.
 
-## CoinGecko is the backbone
+## CoinGecko is the star
 
-Every market read in the app is CoinGecko's on-chain data: pool resolution,
-prices, candles at every timeframe, trending pools, search, token info, and
-(with the Analyst plan) trades, top holders and top traders. The app makes
-full use of the Analyst API through DiDo's own backend:
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/partners/coingecko-api.png">
+    <img alt="CoinGecko API" src="assets/partners/coingecko-api-light.png" height="40">
+  </picture>
+</p>
+
+DiDo Mobile reads several APIs, each for what it does best. CoinGecko's
+on-chain API is the one the app stands on: every price, candle, pool,
+search, discovery list and, since 0.17.0, every wallet scan starts there.
+
+| What the app shows | Where it comes from |
+| --- | --- |
+| Prices, candles at every timeframe, pools, token info, search | **CoinGecko** on-chain API |
+| Discover on the home: trending, the day's gainers, new pools, most searched | **CoinGecko** (trending pools, megafilter, trending search) |
+| Wallet scans: holdings, value and 24 h change on every EVM chain and Solana | **CoinGecko** wallet balances |
+| Profit and loss: open and taken, average buy price, a wallet's trades in a token | **CoinGecko** wallet PnL and trades |
+| Trades, top holders and top traders of a token | **CoinGecko** (Analyst plan) |
+| Score, zones and trade plan | DigitalDon's analysis engine, on CoinGecko's candles |
+| The holder map's wallet clusters, the entry board, the spam flags, Mantle, Quai and Elysium wallets | DigitalDon's data API |
+| Swaps and cross-chain trades | DiDo's backend (Jupiter, Relay) |
+
+How the app uses the Analyst plan, so a judge or a contributor can check it:
 
 - **One key, its own plan, never on the phone.** DiDo's backend holds DiDo
   Mobile's Analyst key in its own variable, `CG_ANALYST_KEY`, separate from
   any other DigitalDon key, and relays `api/v3/onchain` to the app at
   `GET /v1/market/<path>`. This is where the app differs from the DiDo web
   app, which reads keyless from each visitor's browser.
+- **More, never less.** CoinGecko's wallet read draws the portfolio in
+  seconds with what DigitalDon's own scan does not have (the 24 h change,
+  PnL already taken, the average buy price, a wallet's trades in the token
+  on screen); DigitalDon's scan still runs beside it and fills in what
+  CoinGecko does not cover (Mantle, Quai, Elysium, the spam flags, dust and
+  NFTs). Either one alone still draws the wallet.
 - **The same JSON either way.** CoinGecko's on-chain API and GeckoTerminal
   answer the same shape, so the app's pipeline reads one format. When the
   relay is on (the backend says so in `/v1/features`), reads go there; when
-  it is off, busy or past its day's share, the same read goes keyless from
-  the phone, so the app never goes dark.
+  it is off, busy or past its day's share, market reads go keyless from the
+  phone, so the app never goes dark. (Wallet scans and the Analyst-only
+  Discover lists need the plan; without it the app shows DigitalDon's scan
+  and the trending list.)
 - **Built for many phones on one plan.** The relay serves only DiDo's native
   apps, only the on-chain paths the app uses, and one upstream read per URL
   for every phone asking at once; it paces itself under the plan's
   per-minute limit and spends at most a 31st of the month a day.
+- **Credited where it shows.** Every screen with CoinGecko's data says so
+  with CoinGecko's mark, one tap from its API page: the chart, the pool, the
+  portfolio, a wallet's sheet and Discover.
 
 ## What is new (built from 1 December 2026)
 
@@ -63,7 +93,13 @@ repository is new work, started on 5 December 2026. Built so far (see
   as questions, the pool, and the plan (DiDo's verdict, a price ladder, the score's
   reasons)), haptics, and DiDo's look drawn on the GPU.
 - The portfolio: the Seeker's wallet, a connected EVM wallet or any EVM /
-  Solana address, every chain's holdings, value and open PnL, as DiDo shows it.
+  Solana address (both connected wallets join it by themselves), every
+  chain's holdings, value, 24 h change, open and taken PnL, read from
+  CoinGecko's wallet API with DigitalDon's scan beside it.
+- Discover on the home: CoinGecko's trending pools, the day's gainers, new
+  pools and most searched, across every chain the app offers.
+- A holder's wallet from the map: its PnL in the token on screen and its
+  latest trades in it, from CoinGecko.
 - Wallets on any Android phone: Phantom and Solflare through their own
   encrypted app links, the Seeker's Seed Vault and any other wallet through
   Mobile Wallet Adapter, and EVM wallets (MetaMask, Trust Wallet, Rainbow,

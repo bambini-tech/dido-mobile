@@ -25,6 +25,7 @@ import { buildNodes, emptyNote, fieldCounts, Peek, setFieldData, type PeekAt } f
 import { Glass, Label, Mark, Pill } from '../ui/glass';
 import { FullButton, WIN } from '../ui/Window';
 import { Safe } from '../ui/Safe';
+import { Discover } from '../ui/Discover';
 import { Water } from '../ui/Water';
 import { theme } from '../ui/theme';
 
@@ -43,6 +44,7 @@ export default function Home() {
   const [called, setCalled] = useState<Called[]>([]);
   const [q, setQ] = useState<Map<string, Quote>>(new Map());
   const [refreshing, setRefreshing] = useState(false);
+  const [tick, setTick] = useState(0);
   const watch = useWatch();
   const recent = useRecent();
 
@@ -77,6 +79,7 @@ export default function Home() {
   const onRefresh = async () => {
     setRefreshing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setTick(t => t + 1);
     await load();
     setRefreshing(false);
   };
@@ -95,6 +98,7 @@ export default function Home() {
         <Safe name="The field">
           <Stage board={board} err={boardErr} rows={boardRows} q={q} width={width - 24} height={Math.round(Math.min(height * 0.58, 560))} retry={load} />
         </Safe>
+        <Safe name="Discover"><Discover tick={tick} /></Safe>
         <Safe name="Watching"><Watching q={q} /></Safe>
         <Safe name="Opened lately"><Recent rows={recent} /></Safe>
         <Text style={st.foot}>

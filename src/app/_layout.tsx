@@ -11,7 +11,8 @@ import { useTheme } from '../ui/theme';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { installCrashCatcher, clearCrash, useCrash } from '../state/crash';
 import { startTrade } from '../trade';
-import { useToast } from '../trade/useTrade';
+import { useToast, useWallet } from '../trade/useTrade';
+import { joinWallets } from '../state/book';
 
 installCrashCatcher();
 setMarketRelay((Constants.expoConfig?.extra as any)?.marketRelay);
@@ -19,6 +20,11 @@ setMarketRelay((Constants.expoConfig?.extra as any)?.marketRelay);
 export default function Layout() {
   const theme = useTheme();
   useEffect(() => { loadWatch(); loadRecent(); startTrade().catch(() => {}); }, []);
+  /* Every connected wallet joins the portfolio wherever it was connected
+     (the trade sheet, the token page, the portfolio): an EVM wallet and the
+     Solana one beside it read as one book. */
+  const wallet = useWallet();
+  useEffect(() => { if (wallet) joinWallets([wallet.address, wallet.sol]); }, [wallet && wallet.address, wallet && wallet.sol]);
   const toast = useToast();
   const crash = useCrash();
   return (

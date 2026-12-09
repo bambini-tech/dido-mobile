@@ -24,7 +24,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { EVM_RE, SOL_RE, readWallet, type Scan } from '../state/book';
 import { tapFeel } from './field';
 import { Glass, Label, Pill } from './glass';
-import { Book, Holding } from './WalletBook';
+import { Book, Holding, PL, usd } from './WalletBook';
+import { DataByCoinGecko } from './partners';
+import { cgCovers, cgTrades, tokKey, type CgPnl, type CgTrade } from '../data/cgwallet';
+import { DD } from '../engine';
 import { CloseButton, WIN } from './Window';
 import { theme } from './theme';
 
@@ -97,6 +100,7 @@ export function WalletBody({ w, scan, busy, err, ok, read }: { w: WalletAsk } & 
     return same.find(r => r.chain.toLowerCase() === tChain) || same[0] || null;
   }, [scan, tAddr, tChain]);
   if (!ok) return <Text style={st.lead}>That is not a wallet address DiDo can read.</Text>;
+  const pnl = scan && tAddr && tChain ? scan.pnlBy[tokKey(tChain, tAddr)] || null : null;
   return (
     <>
       {!scan && (
@@ -113,8 +117,70 @@ export function WalletBody({ w, scan, busy, err, ok, read }: { w: WalletAsk } & 
         </View>
       )}
       {scan && !held && !!tAddr && !busy && <Text style={st.small}>{sym ? `No $${sym} in this read.` : 'Not holding this token in this read.'}</Text>}
+      {!!tAddr && cgCovers(tChain) && <InToken w={w} pnl={pnl} />}
       {scan && <Book s={scan} chain={chain} setChain={setChain} busy={busy} err={err} showUnasked={showUnasked} setShowUnasked={setShowUnasked} theirs />}
     </>
+  );
+}
+
+const agoShort = (t: number) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
+const amtShort = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
+
+/* What this wallet did in the token the map was drawn for: its PnL there,
+   taken and open, what it paid on average, and its latest trades in it
+   (CoinGecko's wallet data, decided 2026-12-09). Shown also when it holds
+   none of it any more: a wallet that sold out is the story. Buys and sells
+   take the trades pane's mint and coral on their side words only. */
+function InToken({ w, pnl }: { w: WalletAsk; pnl: CgPnl | null }) {
+  const [trades, setTrades] = useState<CgTrade[] | null>(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let live = true;
+    setBusy(true); setTrades(null);
+    cgTrades(w.chain || '', w.address, w.token || '').then((t) => { if (live) { setTrades(t); setBusy(false); } }, () => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [w.chain, w.address, w.token]);
+  const sym = (w.sym || '').replace(/^\$/, '').slice(0, 24).toUpperCase();
+  const has = !!pnl || !!(trades && trades.length);
+  if (!busy && !has) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      <Label>{sym ? `THIS WALLET IN $${sym}` : 'THIS WALLET IN THIS TOKEN'}</Label>
+      <Glass radius={22} style={st.inTok}>
+        {pnl && (
+          <View style={st.inRow}>
+            <View style={st.inCell}>
+              <Text style={st.inLbl}>TAKEN</Text>
+              {pnl.realized != null ? <PL pct={null} usdv={pnl.realized} size={13} /> : <Text style={st.inVal}>–</Text>}
+            </View>
+            <View style={st.inCell}>
+              <Text style={st.inLbl}>OPEN</Text>
+              {pnl.unrealized != null ? <PL pct={null} usdv={pnl.unrealized} size={13} /> : <Text style={st.inVal}>–</Text>}
+            </View>
+            <View style={st.inCell}>
+              <Text style={st.inLbl}>AVG BUY</Text>
+              <Text style={st.inVal} numberOfLines={1}>{pnl.avgBuy != null && pnl.avgBuy > 0 ? DD.fmtPrice(pnl.avgBuy) : '–'}</Text>
+            </View>
+          </View>
+        )}
+        {pnl && (
+          <Text style={st.small} numberOfLines={1}>
+            {`${pnl.buys} buy${pnl.buys === 1 ? '' : 's'}${pnl.buyUsd ? ` · ${usd(pnl.buyUsd)}` : ''} · ${pnl.sells} sell${pnl.sells === 1 ? '' : 's'}${pnl.sellUsd ? ` · ${usd(pnl.sellUsd)}` : ''}`}
+          </Text>
+        )}
+        {busy && <View style={st.inWait}><ActivityIndicator size="small" color={theme.mute} /><Text style={st.small}>reading its trades…</Text></View>}
+        {trades && trades.slice(0, 10).map((t, i) => (
+          <View key={t.tx + i} style={[st.inTrade, i > 0 && st.inTradeLine]}>
+            <Text style={[st.inSide, { color: t.side === 'buy' ? theme.up : theme.dn }]} numberOfLines={1}>{t.side === 'buy' ? '▲ buy' : '▼ sell'}</Text>
+            <Text style={st.inAmt} numberOfLines={1}>{t.amount != null ? amtShort(t.amount) : '–'}{t.px != null ? ` @ ${DD.fmtPrice(t.px)}` : ''}</Text>
+            <Text style={st.inUsd} numberOfLines={1}>{t.usd != null ? usd(t.usd) : ''}</Text>
+            <Text style={st.inAgo} numberOfLines={1}>{agoShort(t.at)}</Text>
+          </View>
+        ))}
+        {trades && trades.length === 0 && pnl && <Text style={st.small}>no trades in it on record lately</Text>}
+        <DataByCoinGecko what="trades and PnL" style={{ marginTop: 4 }} />
+      </Glass>
+    </View>
   );
 }
 
@@ -211,4 +277,16 @@ const st = StyleSheet.create({
   waitHead: { color: theme.ink, fontSize: 15, fontWeight: '600' },
   lead: { color: theme.ink, fontSize: 14, lineHeight: 20, opacity: 0.85 },
   small: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, lineHeight: 15, paddingHorizontal: 4 },
+  inTok: { paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
+  inRow: { flexDirection: 'row', gap: 10 },
+  inCell: { flex: 1, minWidth: 0, gap: 3 },
+  inLbl: { color: theme.faint, fontFamily: theme.mono, fontSize: 9.5, letterSpacing: 1.2 },
+  inVal: { color: theme.ink, fontFamily: theme.mono, fontSize: 13 },
+  inWait: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  inTrade: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7 },
+  inTradeLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.line },
+  inSide: { width: 52, fontFamily: theme.mono, fontSize: 11, flexShrink: 0 },
+  inAmt: { flex: 1, minWidth: 0, color: theme.ink, fontFamily: theme.mono, fontSize: 11.5 },
+  inUsd: { color: theme.ink, fontFamily: theme.mono, fontSize: 11.5, fontWeight: '600', flexShrink: 0 },
+  inAgo: { width: 34, textAlign: 'right', color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, flexShrink: 0 },
 });

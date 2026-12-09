@@ -26,6 +26,11 @@ export const relay = () => relayBase;
 /** The relay said it is off, out of today's share or its key is refused: keyless for a while. */
 export function restRelay(ms: number) { relayOffUntil = Date.now() + ms; }
 export const marketIsCoinGecko = () => market() !== GECKOTERMINAL;
+/* CoinGecko's wallet reads (dido-backend 0.43.0, /v1/features market.wallets):
+   only through the relay, never keyless (GeckoTerminal has no wallet data). */
+let walletReads = false;
+export function setMarketWallets(on: boolean) { walletReads = !!on; }
+export const walletsOn = () => walletReads && !!relayBase && Date.now() >= relayOffUntil;
 /** Sent to DiDo's backend so it knows the app (no Origin: a native client, dido-backend 0.38.0). */
 export const APP_HEADER = { 'X-DiDo-Client': 'net.digitaldon.dido' };
 

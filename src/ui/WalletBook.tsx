@@ -12,6 +12,7 @@ import { setTrust, type Row, type Scan } from '../state/book';
 import { ChainTag, TokenLogo, grp } from './bits';
 import { openToken, tapFeel } from './field';
 import { Glass, Label, Pill } from './glass';
+import { DataByCoinGecko } from './partners';
 import { inkA, theme } from './theme';
 
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
@@ -49,6 +50,13 @@ export function Book({ s, chain, setChain, busy, err, showUnasked, setShowUnaske
           </View>
         ) : !chain && s.pnlPending ? <Text style={st.small}>{theirs ? 'reading what was paid…' : 'reading what you paid…'}</Text>
           : !chain ? <Text style={st.small}>no cost basis found for these holdings (received, not bought)</Text> : null}
+        {/* the PnL already taken: sold, and counted against what was paid (CoinGecko's) */}
+        {!chain && s.realized != null && Math.abs(s.realized) >= 0.5 && (
+          <View style={st.taken}>
+            <Text style={st.small}>taken</Text>
+            <PL pct={null} usdv={s.realized} size={12} />
+          </View>
+        )}
         {/* where the value sits: the top holdings as one bar, by opacity */}
         {total > 0 && (
           <View style={st.alloc}>
@@ -57,6 +65,7 @@ export function Book({ s, chain, setChain, busy, err, showUnasked, setShowUnaske
           </View>
         )}
         <Text style={[st.small, { marginTop: 8 }]}>{busy ? 'reading again…' : `read ${ago(s.at)}`}{err ? ` · ${err}` : ''}</Text>
+        {s.src.cg && <DataByCoinGecko what={s.src.bot ? 'holdings and PnL' : 'wallet'} style={{ marginTop: 8 }} />}
       </Glass>
 
       {s.chains.length > 1 && (
@@ -105,7 +114,7 @@ export function Holding({ r, total, last, trust }: { r: Row; total: number; last
           <ChainTag chain={r.chain} theme={theme} />
         </View>
         <Text style={st.sub} numberOfLines={1}>
-          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}
+          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}{r.ch24 != null ? ` · ${r.ch24 >= 0 ? '+' : '−'}${Math.abs(r.ch24).toFixed(Math.abs(r.ch24) >= 100 ? 0 : 1)}% 24h` : ''}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 3 }}>
@@ -122,6 +131,7 @@ const st = StyleSheet.create({
   lead: { color: theme.ink, fontSize: 14, lineHeight: 20, opacity: 0.85, textAlign: 'left' },
   small: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, lineHeight: 15 },
   total: { color: theme.ink, fontSize: 38, fontWeight: '700', letterSpacing: -0.5, marginTop: 6, marginBottom: 4 },
+  taken: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   alloc: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 14, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.line },
