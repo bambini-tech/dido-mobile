@@ -166,15 +166,40 @@ const DRIVER = `(function () {
   post({ t: 'ready' });
 })(); true;`;
 
+/* The host can hold the page's frames while the map is covered (the token
+   page's sheet raised over it, the full-screen chart or map over it), so
+   the hidden map takes no frame from the chart. Set before the page loads,
+   it wraps the browser's requestAnimationFrame: while held, a frame asked for
+   waits in a queue and runs when the map shows again. The block itself is
+   untouched; the map carries on exactly where it stopped. */
+const HOLD = `(function () {
+  var raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+  var held = false, q = {}, n = 0;
+  window.requestAnimationFrame = function (cb) {
+    if (!held) return raf(cb);
+    n += 1; var id = -n; q[id] = cb; return id;
+  };
+  window.cancelAnimationFrame = function (id) { if (id < 0) delete q[id]; else caf(id); };
+  window.DIDO_HOLD = function (on) {
+    held = !!on;
+    if (held) return;
+    var w = q; q = {};
+    Object.keys(w).forEach(function (k) { raf(w[k]); });
+  };
+})(); true;`;
+
 export type MapCmd = { focus: (addr: string) => void };
 
-function MapView({ info, holders, interactive, onError, onWallet, cmd }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void; cmd?: React.MutableRefObject<MapCmd | null> }) {
+function MapView({ info, holders, interactive, onError, onWallet, cmd, still = false }: { info: any; holders: Holders; interactive: boolean; onError: (m: string) => void; onWallet: (a: string) => void; cmd?: React.MutableRefObject<MapCmd | null>; still?: boolean }) {
   const ref = useRef<any>(null);
   const [ready, setReady] = useState(false);
   const feed = useMemo(() => JSON.stringify({ ...holders, info }), [holders, info]);
   useEffect(() => {
     if (ready) ref.current?.injectJavaScript(`window.DIDO_MAP && window.DIDO_MAP.feed(${feed}); true;`);
   }, [ready, feed]);
+  useEffect(() => {
+    if (ready) ref.current?.injectJavaScript(`window.DIDO_HOLD && window.DIDO_HOLD(${still ? 'true' : 'false'}); true;`);
+  }, [ready, still]);
   useEffect(() => {
     if (!cmd) return;
     cmd.current = { focus: (addr: string) => {
@@ -192,6 +217,7 @@ function MapView({ info, holders, interactive, onError, onWallet, cmd }: { info:
     <WebView
       ref={ref}
       source={{ html: PAGE, baseUrl: 'https://dido.surf/' }}
+      injectedJavaScriptBeforeContentLoaded={HOLD}
       injectedJavaScript={DRIVER}
       onMessage={onMessage}
       originWhitelist={['https://dido.surf', 'about:blank']}
@@ -241,7 +267,9 @@ export function holderFacts(holders: Holders | null): [string, string][] {
    it, a bubble opens its wallet's card with "scan wallet". Its window's
    full-screen button (ui/Window.tsx) opens the same map over the whole
    screen, without the sheet. */
-export function MapGround({ info, holders, token, cmd }: { info: any; holders: Holders | null; token?: { chain: string; address: string; symbol?: string }; cmd?: React.MutableRefObject<MapCmd | null> }) {
+export function MapGround({ info, holders, token, cmd, still = false }: { info: any; holders: Holders | null; token?: { chain: string; address: string; symbol?: string }; cmd?: React.MutableRefObject<MapCmd | null>;
+  /** the page covers the map (its sheet raised, the full-screen chart open): hold its frames */
+  still?: boolean }) {
   const [open, setOpen] = useState(false);
   /* a wallet scanned from the map opens as a sheet over the page, the map
      (full screen or not) left as it was under it: closing the sheet comes
@@ -263,7 +291,7 @@ export function MapGround({ info, holders, token, cmd }: { info: any; holders: H
       </View>
       {holders && <FullButton onPress={() => setOpen(true)} />}
       <View style={{ flex: 1 }}>
-        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} cmd={cmd} />}
+        {holders && <MapView info={info} holders={holders} interactive onError={setErr} onWallet={scan} cmd={cmd} still={still || open} />}
       </View>
       <Modal visible={open} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: theme.bg }}>
