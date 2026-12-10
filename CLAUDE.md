@@ -101,7 +101,21 @@ that release.
 
 DiDo's: monochrome ink, emphasis by opacity, with DiDo's documented
 exceptions only (token ground, mint/coral candles and PnL figures, wallet
-logos). Every new style gets a name of its own.
+logos), plus the one below. Every new style gets a name of its own.
+
+**CoinGecko's mark** (decided 2026-12-09 by the owner: CoinGecko is the
+app's data backbone and says so on screen). Where the app shows CoinGecko's
+data it credits it with CoinGecko's own mark, in CoinGecko's colours, as
+they publish it (`assets/partners/`, from their docs' brand assets):
+`DataByCoinGecko` (the gecko and "data by CoinGecko", one tap from their API
+page) and `CoinGeckoLogo` (their API logo, on Discover's head), both in
+`src/ui/partners.tsx`. It is a partner's mark, like the wallet logos: only in
+its own square or strip, never on text, a control or data of ours, and
+nothing of the app's takes a hue from it. Use those two components, never a
+copy of the image, and only where CoinGecko's data is on screen.
+A buy and a sell in a wallet's trades list take the mint and coral on their
+side words only ("▲ buy" / "▼ sell"), as DiDo's trades pane does; a token's
+day change on a list stays ink (it is the market's figure, not the person's PnL).
 
 ## Windows: one layout, the same everywhere
 

@@ -32,8 +32,7 @@ export default function Portfolio() {
 
   // the last read at once, then a new one when it is older than two minutes (DiDo's WAL_CACHE_MS)
   useEffect(() => { loadBook().then(() => { const s = bookState().scan; if (!s || Date.now() - s.at > 120000) readBook(false); }); }, []);
-  // a connected wallet (the Seeker's, or an EVM one over WalletConnect) joins the portfolio, as DiDo's connected wallet joins its card
-  useEffect(() => { if (wallet && wallet.address) addWallet(wallet.address); }, [wallet && wallet.address]);
+  // a connected wallet joins the portfolio app-wide (app/_layout.tsx), both kinds at once
 
   const submit = async (v: string) => {
     const ok = await addWallet(v);
@@ -56,7 +55,7 @@ export default function Portfolio() {
 
         {/* the wallets */}
         <View style={st.chips}>
-          {b.sol && <WalletChip label={`SOL ${short(b.sol)}`} live={!!wallet && wallet.address === b.sol} onForget={() => forget('sol')} />}
+          {b.sol && <WalletChip label={`SOL ${short(b.sol)}`} live={!!wallet && (wallet.address === b.sol || wallet.sol === b.sol)} onForget={() => forget('sol')} />}
           {b.evm && <WalletChip label={`EVM ${short(b.evm)}`} live={!!wallet && !!wallet.address && wallet.address.toLowerCase() === b.evm.toLowerCase()} onForget={() => forget('evm')} />}
           {has && !adding && (!b.sol || !b.evm) && <Pill small label="+ Add" onPress={() => { tapFeel(); setAdding(true); }} />}
         </View>

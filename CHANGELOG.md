@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.17.0] - 2026-12-09
+
+### Added
+- **Wallet scans read CoinGecko first.** The portfolio and a wallet opened
+  from the holder map now draw from CoinGecko's wallet API, on every EVM
+  network the app offers and Solana, usually in seconds:
+  - each holding's value, price and 24 h change;
+  - profit and loss against the average buy price, and the PnL already
+    taken ("Taken" under the wallet's value);
+  - DigitalDon's own scan still runs beside it and fills in what CoinGecko
+    does not cover: Mantle, Quai and Elysium, the "sent unasked" spam flags,
+    dust and NFTs. Either read alone still draws the wallet.
+- **A holder's trades in the token on screen.** A wallet opened from the
+  holder map shows "This wallet in $TOKEN": its open and taken PnL there,
+  its average buy, how many buys and sells for how much, and its latest ten
+  trades (▲ buy in mint, ▼ sell in coral), also when it has sold out.
+- **Discover on the home**, under CoinGecko's logo: Trending (pools
+  trending across networks), Gainers (the day's biggest movers with real
+  liquidity and trading, honeypots and low trust scores left out), New
+  (the most-traded pools of the last three days, majors and stables left
+  out) and Most searched, all on the app's chains; a tap opens the token.
+  The bot's Trending strip and field stay.
+- **CoinGecko credited where its data shows**: its mark and "data by
+  CoinGecko" on the chart, the pool page, the portfolio, a wallet's sheet
+  and Discover, one tap from CoinGecko's API page.
+
+### Changed
+- **Both connected wallets join the portfolio by themselves**, wherever they
+  were connected (the trade sheet, the token page or the portfolio): an EVM
+  wallet and a Solana wallet read together as one book, with one read for
+  the pair. Before, only the portfolio screen added the connected wallet,
+  and only one of the two.
+- The README makes CoinGecko the star: what each API in the app does, and
+  how the app uses the Analyst plan.
+
+### Developer notes
+- Needs dido-backend 0.43.0 (DigitalDon), which allows the wallet paths on
+  the market relay and says `market.wallets` in `/v1/features`. Without it
+  the app reads as 0.16 did (the bot's scan, the trending list only).
+- `src/data/cgwallet.ts`: balances (`value_usd_min=1`, 100 a page, at most
+  5 pages), PnL (300 tokens), a wallet's trades in a token (25). One VM per
+  address. Wallet reads go through the relay only (`walletsOn()`), never
+  keyless.
+- `src/state/book.ts` `merge(raw, cg, at)`: CoinGecko's rows first, the
+  bot's logo and spam flag on a matching row, the bot's other rows kept,
+  chain totals recomputed; PnL = CoinGecko's open PnL plus the bot's on the
+  chains CoinGecko does not read, against both bases. A token only
+  CoinGecko lists in a pool under $2,000 counts as sent unasked until
+  trusted. The CoinGecko read is saved with the book (`cg`).
+- `joinWallets()` in the root layout replaces the portfolio screen's own
+  effect.
+- `src/data/discover.ts`, `src/ui/Discover.tsx`: 90 s per list in the app;
+  Gainers, New and Most searched need the relay and hide without it.
+- `src/ui/partners.tsx`: the partner-mark exception is written in
+  `CLAUDE.md`.
+- `test/coingecko.test.mjs`: the merge and the Discover filters.
+
 ## [0.16.1] - 2026-12-09
 
 ### Changed

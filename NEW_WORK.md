@@ -19,6 +19,7 @@ with their dates.
 | 2026-12-06 | dido-backend 0.39.0 | The market relay (`GET /v1/market/<path>`): CoinGecko's on-chain API on DiDo Mobile's own Analyst key (`CG_ANALYST_KEY`), native apps only, by allowed path and query, one read per URL for every phone, a per-minute lane, a daily share of the month and per-IP limits. |
 | 2026-12-08 | webapp 2.13.0 | `focusWallet(address)` on the shared holder map's API: the camera on one wallet, framed with its group and links. The app's "show on map" beside each top holder calls it. |
 | 2026-12-09 | webapp 2.13.1 | The shared holder map's pinch zoom follows the fingers 1:1. It used to compound on every move: a 10% finger spread zoomed to 170%. Found testing this app; every surface with the map gets it. |
+| 2026-12-09 | dido-backend 0.43.0 | CoinGecko's wallet endpoints on the market relay (a wallet's balances and PnL across one VM's networks, its trades on one network), by shape only, so the app's wallet scans read CoinGecko first; `/v1/features` says `market.wallets`. |
 
 ## Existing, reused, not claimed
 

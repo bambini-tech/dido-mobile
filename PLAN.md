@@ -27,7 +27,7 @@ DigitalDon's sources do not cover its holders well enough for the holder map.
 | Pair resolution and candles | DiDo's pipeline (`dido/src/dido.js`) | Mirrored in `src/data/`, with the DiDo version it mirrors in the file header. GeckoTerminal pair parsing comes from its marked block. |
 | Trading (Jupiter, Relay, checks) | `dido-backend` | Its HTTP API, unchanged where possible. |
 | The trade state machine and the transaction check | `dido/src/trade/flow.js`, `verify.js`, `api.js` (DOM-free, tested in DiDo) | Extracted at build time like the engine and hashed in `engine.lock`. The phone checks a transaction's bytes with the same code as DiDo's page before the wallet is asked to sign; never a hand port. |
-| Holder intel, wallet scan | DigitalDon bot API | Its public HTTP API, like any client. |
+| Holder intel, wallet scan | DigitalDon bot API | Its public HTTP API, like any client. Wallet scans read CoinGecko's wallet API first (0.17.0); the bot's scan runs beside it for the chains CoinGecko does not cover (Mantle, Quai, Elysium), the spam flags, dust and NFTs. |
 
 A token scores the same in the app as on the web, the bot and DiDo, because it
 is the same engine on the same candles.
@@ -40,6 +40,19 @@ the trending feed on home, the watchlist and widget prices (one batched read
 per chain), and the alert checks. The key (hackathon Analyst plan) stays on
 DiDo's backend, which relays the reads; with the relay unset the app reads
 GeckoTerminal keyless from the phone's own IP, same JSON.
+
+Since 0.17.0 (owner, 2026-12-09: "CoinGecko is our star", "enhanced rather
+than scaled down") the app also reads, on the Analyst plan:
+
+- **Wallet scans**: a wallet's balances (value, price, 24 h change) and PnL
+  (open and taken, average buy, buys and sells) across every EVM network the
+  app offers and Solana, and a wallet's trades in one token. The portfolio
+  merges them with the bot's scan, which keeps running; the holder map's
+  wallet sheet shows the wallet's PnL and trades in the token on screen.
+- **Discover** on the home: trending pools across networks, the day's
+  gainers, new pools and most searched (megafilter and trending search),
+  filtered to the app's chains, beside the bot's board.
+- CoinGecko's mark on every screen with its data (`src/ui/partners.tsx`).
 
 ## Phone-only features
 

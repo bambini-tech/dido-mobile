@@ -36,6 +36,7 @@ import { CandleChart, type Zone } from '../../../ui/Chart';
 import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
+import { DataByCoinGecko } from '../../../ui/partners';
 import { setTokenOnScreen, tradesChain } from '../../../trade';
 import { useTrade } from '../../../trade/useTrade';
 
@@ -438,7 +439,8 @@ export default function TokenScreen() {
                     ) : frame ? null : chartWait}
                   </View>
                   {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR CROSSHAIR · DATA BY COINGECKO</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR CROSSHAIR</Text>
+                  <DataByCoinGecko what="candles and prices" style={{ alignSelf: 'center', marginTop: 6 }} />
                 </View>
               </Safe>
             </ScrollView>
@@ -455,6 +457,7 @@ export default function TokenScreen() {
             {/* POOL */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
               {settled && <Safe name="The pool"><Stats info={info} res={res} theme={theme} /></Safe>}
+              {settled && <DataByCoinGecko what="pool and market" style={{ alignSelf: 'center', marginTop: 14 }} />}
             </ScrollView>
             {/* PLAN */}
             <ScrollView style={{ width }} nestedScrollEnabled contentContainerStyle={{ paddingBottom: bodyPad }}>
