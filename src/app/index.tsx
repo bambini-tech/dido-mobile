@@ -6,7 +6,7 @@
  * sits in its own boundary, so one failing part shows its error and the rest
  * of the home stays. */
 import { Failed as FailedScreen } from '../ui/Safe';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -30,6 +30,7 @@ import { Water } from '../ui/Water';
 import { theme, tintOf } from '../ui/theme';
 
 const QUOTE_MS = 60000;      // DiDo's QUOTE_TTL
+const QUOTE_BACK_MS = 20000; // back on the home this soon, with every token priced: no read again yet
 const VIEW_KEY = 'dido.home-view.v1';
 const open = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
 const tap = () => Haptics.selectionAsync().catch(() => {});
@@ -70,14 +71,20 @@ export default function Home() {
   }, [boardRows, board, called, watch]);
   // the full-screen field reads the same read (ui/field.tsx)
   useEffect(() => { setFieldData({ board, rows: boardRows, q, err: boardErr }); }, [board, boardRows, q, boardErr]);
-  const refreshQuotes = useCallback(async () => {
+  const qNow = useRef(q);
+  qNow.current = q;
+  const quotedAt = useRef(0);
+  const refreshQuotes = useCallback(async (back?: boolean) => {
     if (!priced.length) return;
+    // back from a token page seconds after the last read, every token already priced: the next tick reads again
+    if (back && Date.now() - quotedAt.current < QUOTE_BACK_MS && priced.every(r => qNow.current.has(keyOf(r.chain, r.address)))) return;
+    quotedAt.current = Date.now();
     const next = await quotes(priced);
     setQ(prev => { const m = new Map(prev); next.forEach((v, k) => m.set(k, v)); return m; });
   }, [priced]);
   useFocusEffect(useCallback(() => {
-    refreshQuotes();
-    const id = setInterval(refreshQuotes, QUOTE_MS);
+    refreshQuotes(true);
+    const id = setInterval(() => refreshQuotes(), QUOTE_MS);
     return () => clearInterval(id);
   }, [refreshQuotes]));
 

@@ -1,5 +1,91 @@
 # Changelog
 
+## [0.18.1] - 2026-12-10
+
+A security and robustness pass before the hackathon submission.
+
+### Fixed
+- **Trading with Phantom by its app link works when Phantom adds its own
+  safety checks.** Phantom adds Lighthouse assertions to what it signs; the
+  app refused every such answer as "Phantom changed the transaction", the
+  refusal DiDo on the web stopped making on 9 December. A change that is
+  nothing but the wallet's own guards is now taken, as DiDo's own check
+  decides; any other change is still refused and nothing is sent.
+- **A chart that did not load says so.** When the market data did not
+  answer (no network, a rate limit), a token read "not enough chart history"
+  and Buy and Sell disappeared without a word. It now says the chart data did
+  not answer, with a button to read it again, on the chart, the plan and
+  under the price. A chart timeframe that did not load, and the field card's
+  24 h line, say so too and are asked again, never kept as "no candles".
+- **Trading and CoinGecko come on when the network does.** A start without
+  the network (or with DiDo's backend or dido.surf away) left trading, the
+  CoinGecko relay and the EVM wallets off until the app was restarted. The
+  app now asks again when the phone is back online, when it comes back to the
+  front, and a few times on a timer; Buy and Sell, Discover's CoinGecko lists
+  and the WalletConnect wallets appear on their own.
+- **Buy and Sell work after a visit to another token.** Opening a token from
+  a wallet's holdings and coming back left the first token's Buy and Sell
+  without a token behind them.
+- **A holding tapped in a wallet sheet opens in front.** From the holder map
+  (or its full screen) the token opened behind the wallet sheet; the sheet
+  now closes first.
+- **Cancelling a search cancels it.** A search still running after Cancel
+  could open its token over the home a few seconds later.
+- **Back from a screen opened by a link goes home** instead of doing nothing
+  (a token, a wallet, the portfolio, the field).
+- An unknown price or market cap shows "–", never "$0" or "$NaN" (a new pool
+  without a market cap).
+- A portfolio filtered to a chain that a read again did not list goes back to
+  every chain, never "$0.00 · Nothing worth a dollar".
+- Groups that could not be traced say so on the holders page, never "groups
+  on their way" for good.
+- Discover keeps its list when a pull to refresh fails, and never shows one
+  tab's list under another's name.
+- Coming back to the home within 20 seconds of its last price read, with
+  every token priced, asks for no prices again; the minute's read stands.
+- A huge PnL percentage is written short (42K%, never +4200000%).
+
+### Security
+- **Every wallet's answer is checked, Mobile Wallet Adapter's too.** A
+  signed transaction must carry the message that was checked, signed by the
+  connected key; a sign-in signature must verify against that key. The app
+  links had these checks; the Seed Vault and other Mobile Wallet Adapter
+  wallets now have them as well. One module for both (`src/trade/signed.ts`).
+- **Fewer permissions.** Storage and drawing over other apps are removed
+  from the APK (they came with the app template, nothing used them); the app
+  asks for the network and vibration only.
+- **Links into the app are read strictly.** A token link must name a token
+  address (otherwise the page says so and offers Back); a wallet link's
+  token, chain and ticker are kept only when they are one, so a link cannot
+  put words of its own on screen.
+- A WalletConnect wallet the app does not list may bring itself up only by
+  its own app scheme or an https link, never this app's, an intent, a file
+  or a phone number.
+- A pool address is always one path segment in a market read, and a token's
+  X handle is used only when it is a handle.
+
+### Developer notes
+- `src/trade/signed.ts`: `checkSignedTx` (signature count, the connected
+  key's signature, the same message or `VERIFY.guardedOnly` handed in with
+  `setGuardCheck` by `src/trade/index.ts`; strict until then) and
+  `checkSignature`. `deeplink.ts` and `mwa.ts` both use it; CLAUDE.md's rule
+  names the one exception.
+- `mwa.ts` forgets its auth token when the wallet refuses it
+  (`ERROR_AUTHORIZATION_FAILED`), so the next tap authorizes afresh.
+- `pipeline.ts`: the candle reads return whether a source answered;
+  `Read.retry`; `fetchChartOhlcv` throws when nothing answered.
+- `trade/index.ts`: `readFeatures` reports whether the backend answered and
+  `readWcConfig` tells "no answer" (undefined) from "no WalletConnect" (null);
+  what did not answer is asked again (`askAgainLater`: NetInfo, AppState and
+  a 15 s / 60 s / 180 s timer) and `featuresBus` draws the screens again;
+  `leaveTokenOnScreen` with the token page's `useFocusEffect`.
+  `data/config.ts`: `marketBus` for Discover.
+- `app.json`: `blockedPermissions` (SYSTEM_ALERT_WINDOW,
+  READ/WRITE_EXTERNAL_STORAGE), `userInterfaceStyle` "dark" (the app is dark
+  only).
+- Tests: `test/mwa.test.mjs` (new), `test/pipeline.test.mjs` (new),
+  `test/deeplink.test.mjs` (the guards, with DiDo's own check).
+
 ## [0.18.0] - 2026-12-10
 
 ### Added

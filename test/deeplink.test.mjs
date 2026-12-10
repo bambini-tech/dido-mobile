@@ -7,7 +7,10 @@
  *   - connect: the app's key goes out, the wallet's answer is decrypted, the
  *     account and session come in
  *   - signTransaction: what was sent is what is signed, by the connected key;
- *     a wallet that changes the message, or signs with another key, is refused
+ *     a wallet that changes the message, signs with another key, or answers
+ *     with another number of signatures, is refused. The one change taken:
+ *     nothing but the wallet's own guards (Phantom's Lighthouse), as DiDo's
+ *     own test decides (VERIFY.guardedOnly), and only once it is handed in
  *   - signMessage: the signature must verify against the connected key
  *   - a "rejected" answer is a 4001; a wallet that is not installed says so
  *   - the person coming back without an answer cancels the request
@@ -17,7 +20,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomFillSync } from 'node:crypto';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -25,9 +28,15 @@ const nacl = require('tweetnacl');
 const bs58 = require('bs58').default || require('bs58');
 
 /* ---- the module, compiled as Metro would, with the phone stood in for ---- */
-function load() {
-  const src = readFileSync(new URL('../src/trade/deeplink.ts', import.meta.url), 'utf8');
+function compile(rel, mods) {
+  const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText;
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', js)((m) => mods[m] ?? require(m), module, module.exports);
+  return module.exports;
+}
+const signed = compile('../src/trade/signed.ts', { tweetnacl: nacl });
+function load() {
   const phone = { opened: [], urlFns: [], stateFns: [], fail: false };
   const RN = {
     Linking: {
@@ -36,10 +45,8 @@ function load() {
     },
     AppState: { addEventListener: (_e, fn) => { phone.stateFns.push(fn); return { remove() {} }; } },
   };
-  const mods = { 'react-native': RN, 'expo-crypto': { getRandomValues: (a) => randomFillSync(a) }, tweetnacl: nacl, bs58: require('bs58') };
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', js)((m) => mods[m] ?? require(m), module, module.exports);
-  return { M: module.exports, phone };
+  const mods = { 'react-native': RN, 'expo-crypto': { getRandomValues: (a) => randomFillSync(a) }, tweetnacl: nacl, bs58: require('bs58'), './signed': signed };
+  return { M: compile('../src/trade/deeplink.ts', mods), phone };
 }
 
 const q = (url) => Object.fromEntries(url.split('?')[1].split('&').map(kv => kv.split('=').map(decodeURIComponent)));
@@ -134,6 +141,70 @@ test('signTransaction: a wallet that changed the transaction is refused', async 
   const other = Uint8Array.from(MSG); other[50] ^= 1;
   wal.reply(url, { transaction: bs58.encode(signTx(tx(other), wal.owner.secretKey)) });
   await assert.rejects(p, /changed the transaction/);
+});
+
+test('signTransaction: an answer with another number of signatures is refused', async () => {
+  const { phone, w, wal, account } = await connected();
+  const p = w.features['solana:signTransaction'].signTransaction({ account, transaction: tx(MSG) });
+  await tick();
+  const url = phone.opened.at(-1);
+  const two = Uint8Array.from([2, ...nacl.sign.detached(MSG, wal.owner.secretKey), ...new Uint8Array(64), ...MSG]);
+  wal.reply(url, { transaction: bs58.encode(two) });
+  await assert.rejects(p, /changed the transaction/);
+});
+
+test('signTransaction: an answer that is not a transaction is refused', async () => {
+  const { phone, w, wal, account } = await connected();
+  const p = w.features['solana:signTransaction'].signTransaction({ account, transaction: tx(MSG) });
+  await tick();
+  wal.reply(phone.opened.at(-1), { transaction: bs58.encode(Uint8Array.from([0])) });
+  await assert.rejects(p, /not a transaction/);
+});
+
+/* ---- the wallet's own guards (user report 2026-12-09, dido 0.103.1) ----
+   Phantom adds Lighthouse assertions to what it signs. The answer is taken
+   when the change is nothing but guards, as DiDo's own test decides
+   (VERIFY.guardedOnly, handed in by trade/index.ts); any other change is
+   refused, and before the test is handed in no change is taken at all. */
+const LIGHTHOUSE = bs58.decode('L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95');
+const PROGRAM = new Uint8Array(32).fill(7);
+const BLOCKHASH = new Uint8Array(32).fill(9);
+/* a legacy message: the taker the only signer, the programs read-only, one byte per short length */
+function legacy(taker, ixs, extra = []) {
+  const keys = [taker, PROGRAM, ...extra];
+  const out = [1, 0, keys.length - 1, keys.length, ...keys.flatMap(k => [...k]), ...BLOCKHASH, ixs.length];
+  for (const ix of ixs) out.push(ix.p, ix.a.length, ...ix.a, ix.d.length, ...ix.d);
+  return Uint8Array.from(out);
+}
+const GEN = new URL('../src/engine/trade.generated.js', import.meta.url);
+const VERIFY = existsSync(GEN) ? (() => {
+  const T = require('../src/engine/trade.generated.js')(Object.freeze({}), undefined, { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } }, undefined,
+    { getItem: () => null, setItem() {}, removeItem() {} }, { getItem: () => null, setItem() {}, removeItem() {} }, fetch, { origin: 'x' }, globalThis.crypto);
+  return T.VERIFY;
+})() : null;
+const tg = VERIFY ? test : (name, ...rest) => test(name, { skip: 'needs npm run sync-engine' }, rest[rest.length - 1]);
+
+tg("signTransaction: a wallet's own guards are taken, as DiDo's test decides; any other change is refused", async () => {
+  const { phone, w, wal, account } = await connected();
+  const taker = wal.owner.publicKey;
+  const quoted = tx(legacy(taker, [{ p: 1, a: [0], d: [1, 2, 3] }]));
+  const guarded = tx(legacy(taker, [{ p: 1, a: [0], d: [1, 2, 3] }, { p: 2, a: [], d: [9] }], [LIGHTHOUSE]));
+  const changed = tx(legacy(taker, [{ p: 1, a: [0], d: [1, 2, 4] }, { p: 2, a: [], d: [9] }], [LIGHTHOUSE]));
+  const ask = async (answer) => {
+    const p = w.features['solana:signTransaction'].signTransaction({ account, transaction: quoted });
+    await tick();
+    wal.reply(phone.opened.at(-1), { transaction: bs58.encode(signTx(answer, wal.owner.secretKey)) });
+    return p;
+  };
+  // before DiDo's test is handed in, no change is taken
+  signed.setGuardCheck(null);
+  await assert.rejects(ask(guarded), /changed the transaction/);
+  signed.setGuardCheck(VERIFY.guardedOnly);
+  try {
+    const [r] = await ask(guarded);
+    assert.deepEqual(r.signedTransaction.subarray(65), guarded.subarray(65));
+    await assert.rejects(ask(changed), /changed the transaction/);   // guards and a changed trade: refused
+  } finally { signed.setGuardCheck(null); }
 });
 
 test('signTransaction: a signature by another key is refused', async () => {

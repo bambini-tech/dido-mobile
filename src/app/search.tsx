@@ -1,7 +1,7 @@
 /* Search: a name, a ticker or an address on any supported chain. Runs on
  * submit (never per keystroke), like DiDo: the visitor's own allowance. */
 import { Failed as FailedScreen } from '../ui/Safe';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -14,7 +14,7 @@ import { useTheme } from '../ui/theme';
 import { Water } from '../ui/Water';
 import { Glass, Label } from '../ui/glass';
 import { useRecent } from '../state/recent';
-import { useFieldData, openToken } from '../ui/field';
+import { goBack, useFieldData, openToken } from '../ui/field';
 
 export default function Search() {
   const theme = useTheme();
@@ -24,6 +24,8 @@ export default function Search() {
   const [rows, setRows] = useState<Pair[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const runId = useRef(0);
+  /* a search still running when the screen closes answers no one: it never opens a token over the page the person went back to */
+  useEffect(() => () => { runId.current++; }, []);
   const recent = useRecent();
   const field = useFieldData();
   /* one tap to something real: what is trending, what you opened lately */
@@ -84,7 +86,7 @@ export default function Search() {
             </Pressable>
           )}
         </View>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
+        <Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel the search">
           <Text style={[st.cancel, { color: theme.mute }]}>Cancel</Text>
         </Pressable>
       </View>
@@ -100,7 +102,7 @@ export default function Search() {
                 <Label>{recent.length ? 'OPENED LATELY AND TRENDING' : 'TRENDING NOW'}</Label>
                 <View style={st.chips}>
                   {quick.map(t => (
-                    <Pressable key={t.chain + t.address} onPress={() => { Haptics.selectionAsync().catch(() => {}); router.back(); openToken(t.chain, t.address); }}
+                    <Pressable key={t.chain + t.address} onPress={() => { Haptics.selectionAsync().catch(() => {}); goBack(); openToken(t.chain, t.address); }}
                       style={({ pressed }) => [st.chip, { backgroundColor: theme.pane, borderColor: theme.glassLine, opacity: pressed ? 0.75 : 1 }]}>
                       <TokenLogo uri={t.img} symbol={t.symbol} size={22} theme={theme} />
                       <Text style={[st.chipTxt, { color: theme.ink }]} numberOfLines={1}>${t.symbol}</Text>

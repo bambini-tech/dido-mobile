@@ -169,10 +169,15 @@ phone, not only on the Solana Seeker.
   Mobile Wallet Adapter.
 - Each is a Wallet Standard wallet that DiDo's `wallet.js` finds unchanged,
   so `verify.js` reads every transaction before any wallet is asked.
-- An app-link answer is checked before it is used: the signed transaction
+- Every wallet's answer is checked before it is used (`src/trade/signed.ts`,
+  for the app links and Mobile Wallet Adapter alike): the signed transaction
   carries exactly the message that was checked and a valid signature by the
-  connected key; a sign-in signature verifies against that key. Never relax
-  these checks to make a wallet work.
+  connected key; a sign-in signature verifies against that key. The one
+  exception (0.18.1, following DiDo's decision of 2026-12-09, dido 0.103.1):
+  the same message with nothing but the wallet's own guards added (Phantom's
+  Lighthouse assertions), as DiDo's own `VERIFY.guardedOnly` decides, handed
+  in by `src/trade/index.ts`; DiDo's trade code and backend check it again.
+  Never relax these checks further to make a wallet work.
 - The link key pair and the wallet's session live in memory for this run
   only. Never write them to storage.
 - `test/deeplink.test.mjs` plays the wallet's side of the protocol; a change

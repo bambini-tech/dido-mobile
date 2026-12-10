@@ -17,9 +17,21 @@ export const BOT_API = 'https://api.digitaldon.net';
 let marketBase = GECKOTERMINAL;
 let relayBase: string | null = null;
 let relayOffUntil = 0;
+/* What draws the relay's lists (Discover's CoinGecko tabs) hears when the relay turns on or off. */
+export const marketBus = (() => {
+  let v = 0;
+  const fns = new Set<() => void>();
+  return {
+    get: () => v,
+    subscribe(fn: () => void) { fns.add(fn); return () => { fns.delete(fn); }; },
+    bump() { v++; for (const fn of fns) { try { fn(); } catch { /* a listener's problem */ } } },
+  };
+})();
 export function setMarketRelay(url: string | null | undefined) {
+  const was = relayBase;
   relayBase = url && /^https:\/\//.test(url) ? url.replace(/\/+$/, '') : null;
   marketBase = relayBase || GECKOTERMINAL;
+  if (relayBase !== was) marketBus.bump();
 }
 export const market = () => (relayBase && Date.now() >= relayOffUntil ? relayBase : GECKOTERMINAL);
 export const relay = () => relayBase;

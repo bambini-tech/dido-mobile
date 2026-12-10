@@ -5,7 +5,7 @@
  * the holder map (app/wallet/[address].tsx). The numbers are the bot's wallet
  * scan (state/book.ts); PnL figures take DiDo's mint and coral (its `.dd-pl`),
  * and only they do. */
-import React, { useMemo } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DD } from '../engine';
 import { setTrust, type Row, type Scan } from '../state/book';
@@ -16,16 +16,20 @@ import { DataByCoinGecko } from './partners';
 import { inkA, theme, tintOf } from './theme';
 
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
+/** How a holding opens its token: over a sheet, the sheet closes first (ui/WalletPane), so the token is never opened behind it. */
+export const HoldingOpen = createContext<((chain: string, address: string) => void) | null>(null);
 export const usd = (v: number) => (v >= 1e6 ? DD.fmtLarge(v) : `$${v >= 100 ? grp(v) : v.toFixed(2)}`);
 const amt = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 
+/** A percentage without its sign, short however large (+4200000% reads 42K%). */
+export const pctShort = (v: number) => { const a = Math.abs(v); return a >= 1e6 ? `${(a / 1e6).toFixed(1)}M%` : a >= 1e4 ? `${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K%` : `${a.toFixed(a >= 100 ? 0 : 1)}%`; };
 /** A PnL figure: DiDo's `.dd-pl`, mint up and coral down, its ▲ / ▼ drawn with it. */
 export function PL({ pct, usdv, size = 12 }: { pct: number | null; usdv?: number | null; size?: number }) {
   const v = pct != null ? pct : usdv;
   if (v == null || !isFinite(v)) return null;
   const c = v > 0 ? theme.up : v < 0 ? theme.dn : theme.mute;
-  const parts = [usdv != null && isFinite(usdv) ? `${usdv < 0 ? '-' : '+'}${usd(Math.abs(usdv))}` : '', pct != null ? `${Math.abs(pct).toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%` : ''].filter(Boolean);
+  const parts = [usdv != null && isFinite(usdv) ? `${usdv < 0 ? '-' : '+'}${usd(Math.abs(usdv))}` : '', pct != null ? pctShort(pct) : ''].filter(Boolean);
   return <Text numberOfLines={1} style={{ color: c, fontFamily: theme.mono, fontSize: size }}>{v > 0 ? '▲' : v < 0 ? '▼' : '·'} {parts.join(' · ')}</Text>;
 }
 
@@ -34,6 +38,9 @@ export function Book({ s, chain, setChain, busy, err, showUnasked, setShowUnaske
   /** someone else's wallet (opened from the holder map): "was paid", and no trusting tokens for it */
   theirs?: boolean;
 }) {
+  /* a chain picked before a read again that no longer lists it (not read this time, or emptied) is let go: never "$0.00" for a chain that was not read */
+  const picked = chain && s.chains.some(c => c.chain === chain) ? chain : null;
+  chain = picked;
   const rows = useMemo(() => s.rows.filter(r => (!chain || r.chain === chain) && (!r.unasked || r.trusted)), [s, chain]);
   const unasked = useMemo(() => s.rows.filter(r => r.unasked && !r.trusted && (!chain || r.chain === chain)), [s, chain]);
   const total = chain ? (s.chains.find(c => c.chain === chain) || { total: 0 }).total : s.total;
@@ -104,8 +111,9 @@ export function Book({ s, chain, setChain, busy, err, showUnasked, setShowUnaske
 
 export function Holding({ r, total, last, trust }: { r: Row; total: number; last: boolean; trust?: boolean }) {
   const tappable = !r.native && !!r.address;
+  const open = useContext(HoldingOpen) || openToken;
   return (
-    <Pressable disabled={!tappable || trust} onPress={() => { tapFeel(); openToken(r.chain, r.address); }}
+    <Pressable disabled={!tappable || trust} onPress={() => { tapFeel(); open(r.chain, r.address); }}
       style={({ pressed }) => [st.row, !last && st.rowLine, { opacity: pressed ? 0.7 : 1 }]}>
       <TokenLogo uri={r.img} symbol={r.symbol} size={34} theme={theme} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>

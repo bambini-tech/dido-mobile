@@ -3,12 +3,13 @@
  * logo, ticker and chain, its price and day's change, and the volume and
  * liquidity behind it; a tap opens its page. The day's change takes the
  * mint / coral (tintOf); everything else is ink. */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { DD } from '../engine';
 import { discoverTabs, readDiscover, type DiscoverKind } from '../data/discover';
+import { marketBus } from '../data/config';
 import type { Pair } from '../data/pipeline';
 import { TokenLogo } from './bits';
 import { Glass, Label, Pill } from './glass';
@@ -25,6 +26,7 @@ const ago = (t: number | null | undefined) => {
 
 /** `tick` changes on a pull to refresh: the open list reads again. */
 export function Discover({ tick }: { tick: number }) {
+  useSyncExternalStore(marketBus.subscribe, marketBus.get);   // the relay turned on after the first draw: its tabs show
   const tabs = discoverTabs();
   const [kind, setKind] = useState<DiscoverKind>('trending');
   const [rows, setRows] = useState<Pair[] | null>(null);
@@ -35,11 +37,14 @@ export function Discover({ tick }: { tick: number }) {
     setErr('');
     readDiscover(k, fresh)
       .then((r) => { if (me === run.current) setRows(r); })
-      .catch((e) => { if (me === run.current) { setRows([]); setErr(String((e && e.message) || e)); } });
+      // a read again that fails keeps the list it had; only an empty one says CoinGecko did not answer
+      .catch((e) => { if (me === run.current) { setRows(had => (fresh && had && had.length ? had : [])); setErr(String((e && e.message) || e)); } });
   }, []);
+  const shown = tabs.some(t => t.kind === kind) ? kind : 'trending';
+  // a tab that left (the relay resting) takes its list with it: Trending is read, never another tab's rows under its name
+  useEffect(() => { if (shown !== kind) setKind(shown); }, [shown, kind]);
   useEffect(() => { setRows(null); load(kind, false); }, [kind]);
   useEffect(() => { if (tick) load(kind, true); }, [tick]);
-  const shown = tabs.some(t => t.kind === kind) ? kind : 'trending';
   return (
     <View style={{ marginTop: 22 }}>
       {/* centred like every other section's label, CoinGecko's logo beside it */}

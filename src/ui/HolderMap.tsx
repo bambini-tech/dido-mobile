@@ -159,7 +159,7 @@ export function holderFacts(holders: Holders | null): [string, string][] {
   return [
     ['top 10 wallets hold', pc(d.top10_pct)],
     ['largest wallet', pc(d.largest_wallet_pct)],
-    ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders!.full ? '0%' : '…'],
+    ['held in groups', d.clustered_pct != null ? pc(d.clustered_pct) : holders!.full ? '0%' : holders!.state === 'failed' ? '–' : '…'],
   ];
 }
 
@@ -272,7 +272,7 @@ export function MapGround({ info, holders, token, cmd, still = false }: { info: 
             </View>
             {!!line && <Text style={s.state} numberOfLines={1}>{line}</Text>}
           </View>
-          {open && <WalletSheet w={wal} onClose={() => setWal(null)} />}
+          {open && <WalletSheet w={wal} onClose={() => setWal(null)} onLeave={() => { setWal(null); setOpen(false); }} />}
         </View>
       </Modal>
       {!open && <WalletSheet w={wal} onClose={() => setWal(null)} />}

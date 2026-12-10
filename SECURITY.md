@@ -27,9 +27,15 @@ on-call rotation.
   in memory only). Before the wallet is asked, DiDo's transaction check
   (`verify.js`, the same module DiDo runs on the web) reads the transaction
   and refuses one that does not match the trade on screen. After a wallet
-  signs through an app link, the app checks the answer too: the signed
-  transaction must carry exactly the message that was checked, signed by
-  the connected key, or nothing is sent.
+  signs, the app checks the answer too: the signed transaction must carry
+  exactly the message that was checked, signed by the connected key, or
+  nothing is sent. The one change taken is the wallet's own guards and
+  nothing else (Phantom adds Lighthouse assertions to what it signs), as
+  DiDo's own check decides; DiDo's backend checks it again and simulates it
+  before sending. A sign-in signature must verify against the connected key.
+- **Few permissions.** The app asks Android for the network and vibration
+  only: no storage, no drawing over other apps, no location, contacts or
+  camera.
 - **The sign-in session** is a 7-day token for DiDo's own records (trades,
   positions), never a wallet credential. It stays in the app's
   storage, which Android leaves out of backups.

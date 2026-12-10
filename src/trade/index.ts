@@ -15,11 +15,14 @@
  */
 import { setMarketRelay, setMarketWallets } from '../data/config';
 import { router } from 'expo-router';
+import { AppState } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { DD, META } from '../engine';
 import { analyzePair, type Read } from '../data/pipeline';
 import { toggleWatch, isWatched } from '../state/watch';
 import { APP_ID, LOCATION, WINDOW, STORAGE, SESSION, CRYPTO, appFetch, loadStorage, setBackend } from './runtime';
 import { createMwaWallet, MWA_NAME } from './mwa';
+import { setGuardCheck } from './signed';
 import { createDeeplinkWallet, DEEPLINK_WALLETS } from './deeplink';
 import { createWcWallets, wcConfigOf, EVM_APPS, evmUuid, type WcConfig } from './wc';
 
@@ -28,31 +31,38 @@ export const BACKEND = 'https://dido-backend.up.railway.app';
 /** DiDo's web page: its public config names the WalletConnect project (an id, not a key) and the EVM networks. */
 const DIDO_WEB = 'https://dido.surf';
 
-/* WalletConnect's settings, read from DiDo's public config at start (null: EVM wallets stay off). */
-async function readWcConfig(): Promise<WcConfig | null> {
+/* WalletConnect's settings, read from DiDo's public config at start (null: it
+   names none, EVM wallets stay off; undefined: no answer, asked again later). */
+async function readWcConfig(): Promise<WcConfig | null | undefined> {
   for (let i = 0; i < 2; i++) {
     try {
       const res = await fetch(`${DIDO_WEB}/api/config`, { headers: { Accept: 'application/json' }, signal: (AbortSignal as any).timeout(10000) });
       const j = await res.json();
       return wcConfigOf(j && j.ok === true ? j.walletconnect : null);
-    } catch { /* once more, then off */ }
+    } catch { /* once more, then later */ }
   }
-  return null;
+  return undefined;
 }
 const EXPLORER: Record<string, string> = { ethereum: 'https://eth.blockscout.com', base: 'https://base.blockscout.com', robinhood: 'https://robinhoodchain.blockscout.com', arbitrum: 'https://arbitrum.blockscout.com', arc: 'https://explorer.arc.io', mantle: 'https://mantlescan.xyz', solana: 'https://solscan.io' };
 
 /* ---- the token on screen (the token screen tells) ---- */
 type Current = { read: Read; at: number; price: number | null } | null;
 let current: Current = null;
+let owner: Read | null = null;   // the screen's own read that put the token there (a later re-read keeps it)
 const hostListeners = new Set<() => void>();
 const hostChanged = () => { for (const fn of hostListeners) { try { fn(); } catch { /* a listener's problem */ } } };
 
 /** The token screen: this is the token on screen now (null when it closes). */
 export function setTokenOnScreen(read: Read | null) {
+  owner = read;
   const same = current && read && current.read.pair.pairAddress === read.pair.pairAddress;
   current = read && read.res ? { read, at: Date.now(), price: same ? current!.price : null } : null;
   if (!same) chartBus.reset();
   hostChanged();
+}
+/** A token screen going out of sight (another opened over it, or closed): its token leaves, only if it is still the one on screen. */
+export function leaveTokenOnScreen(read: Read | null) {
+  if (read && owner === read) setTokenOnScreen(null);
 }
 /** The chart's last price, when it has a fresher one than the pair's. */
 export function setLivePrice(p: number | null) { if (current && p && isFinite(p) && p > 0) current.price = p; }
@@ -86,20 +96,59 @@ export const toastBus = (() => {
 let config: any = Object.freeze({});
 let resolveReady!: () => void;
 const ready = new Promise<void>(r => { resolveReady = r; });
-async function readFeatures() {
+/* Screens draw again when a late answer arrives (trading on, the relay on, the EVM wallets). */
+export const featuresBus = (() => {
+  let v = 0;
+  const fns = new Set<() => void>();
+  return {
+    get: () => v,
+    subscribe(fn: () => void) { fns.add(fn); return () => { fns.delete(fn); }; },
+    bump() { v++; for (const fn of fns) { try { fn(); } catch { /* a listener's problem */ } } },
+  };
+})();
+/** True once DiDo's backend answered (whatever it said); false: no answer, asked again later. */
+async function readFeatures(): Promise<boolean> {
   for (let i = 0; i < 2; i++) {
     try {
       const res = await appFetch(`${BACKEND}/v1/features`, { headers: { Accept: 'application/json' }, signal: (AbortSignal as any).timeout(10000) });
       const j = await res.json();
-      const t = j && j.ok === true && j.data && j.data.trading;
+      if (!(j && j.ok === true && j.data)) continue;
+      const t = j.data.trading;
       // CoinGecko, the app's market backbone, through DiDo's backend when it says the relay is on
-      if (j && j.ok === true && j.data && j.data.market && j.data.market.relay === true) setMarketRelay(`${BACKEND}/v1/market`);
+      if (j.data.market && j.data.market.relay === true) setMarketRelay(`${BACKEND}/v1/market`);
       // and its wallet data (holdings, PnL, a wallet's trades), when the backend serves it
-      setMarketWallets(!!(j && j.ok === true && j.data && j.data.market && j.data.market.relay === true && j.data.market.wallets === true));
+      setMarketWallets(!!(j.data.market && j.data.market.relay === true && j.data.market.wallets === true));
       // Fails closed: no answer, no trading (as DiDo's server does).
-      if (t && typeof t === 'object') { config = Object.freeze(Object.assign({}, t, { backend: BACKEND })); return; }
-    } catch { /* once more, then off */ }
+      if (t && typeof t === 'object') config = Object.freeze(Object.assign({}, t, { backend: BACKEND }));
+      return true;
+    } catch { /* once more, then later */ }
   }
+  return false;
+}
+/* A start without the network (or with the backend or dido.surf away) is not
+   the whole run: what did not answer is asked for again when the phone is
+   back online, when the app comes back to the front, and a few times on a
+   timer, until it answers. Then trading, the CoinGecko relay and the EVM
+   wallets turn on without a restart. */
+const unanswered = new Set<() => Promise<boolean>>();
+const askingNow = new Set<() => Promise<boolean>>();
+let listening = false;
+function askAgain() {
+  for (const ask of unanswered) {
+    if (askingNow.has(ask)) continue;
+    askingNow.add(ask);
+    ask().then((ok) => { if (ok) unanswered.delete(ask); })
+      .catch(() => { /* asked again on the next occasion */ })
+      .finally(() => { askingNow.delete(ask); });
+  }
+}
+function askAgainLater(ask: () => Promise<boolean>) {
+  unanswered.add(ask);
+  if (listening) return;
+  listening = true;
+  AppState.addEventListener('change', (s) => { if (s === 'active') askAgain(); });
+  NetInfo.addEventListener((n) => { if (n.isConnected && n.isInternetReachable !== false) askAgain(); });
+  [15000, 60000, 180000].forEach((ms) => setTimeout(askAgain, ms));
 }
 
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
@@ -237,19 +286,22 @@ export function startTrade(): Promise<Trade | null> {
     /* EVM wallets: announced once DiDo's config names the WalletConnect
        project (wallet.js hears an announcement at any time). */
     let wc: ReturnType<typeof createWcWallets> | null = null;
-    const wcReady = readWcConfig().then((cfg) => {
-      if (!cfg) return;
+    const setUpWc = (cfg: WcConfig | null | undefined) => {
+      if (!cfg || wc) return;
       wc = createWcWallets(cfg, { name: 'DiDo', description: 'The DigitalDon terminal', url: DIDO_WEB, icons: [`${DIDO_WEB}/favicon-256.png`] });
       const announce = () => { for (const d of wc!.announcements) WINDOW.dispatchEvent(new (globalThis as any).CustomEvent('eip6963:announceProvider', { detail: d })); };
       WINDOW.addEventListener('eip6963:requestProvider', announce);
       announce();
       wc.start().catch(() => { /* tried again on the first pick */ });
-    });
+    };
+    const wcReady = readWcConfig().then((cfg) => { setUpWc(cfg); return cfg !== undefined; });
     const factory = require('../engine/trade.generated.js');
     // WalletConnect (EVM) is a later phase: its loader refuses, and it is never offered (WALLET.walletConnect is not called).
     const noModule = async () => { throw new Error('WalletConnect is not in this build'); };
     const T = factory(HOST, undefined, WINDOW, undefined, STORAGE, SESSION, appFetch, LOCATION, CRYPTO, noModule);
     if (!T.HOST_OK) return null; // the contract does not hold: no trading (fail closed)
+    // DiDo's own test for a wallet's guards (Phantom's Lighthouse): the one change the wallets' answers may carry (./signed.ts)
+    setGuardCheck(T.VERIFY && typeof T.VERIFY.guardedOnly === 'function' ? T.VERIFY.guardedOnly : null);
     const store = (key: string) => Object.freeze({
       get() { try { return JSON.parse(STORAGE.getItem(key) || 'null'); } catch { return null; } },
       set(o: unknown) { try { STORAGE.setItem(key, JSON.stringify(o)); } catch { /* fine */ } },
@@ -284,7 +336,20 @@ export function startTrade(): Promise<Trade | null> {
       if (st.token && (!t || t.address !== st.token.address || t.chain !== st.token.chain)) flow.close();
       if (enabled()) position.changed();
     });
-    await Promise.all([readFeatures(), wcReady]);
+    const [featuresOk, wcOk] = await Promise.all([readFeatures(), wcReady]);
+    if (!featuresOk) askAgainLater(async () => {
+      if (!(await readFeatures())) return false;
+      featuresBus.bump();
+      if (enabled()) position.read();
+      return true;
+    });
+    if (!wcOk) askAgainLater(async () => {
+      const cfg = await readWcConfig();
+      if (cfg === undefined) return false;
+      setUpWc(cfg);
+      featuresBus.bump();
+      return true;
+    });
     resolveReady();
     if (enabled()) position.read();
     return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, flow, position, enabled, mwaName: MWA_NAME,

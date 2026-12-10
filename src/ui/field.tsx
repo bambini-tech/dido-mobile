@@ -19,6 +19,8 @@ import { Glass, Pill } from './glass';
 import { inkA, theme, tintOf } from './theme';
 
 export const openToken = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
+/** Back, or home when the screen was opened by a link with nothing under it. */
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 export const tapFeel = () => Haptics.selectionAsync().catch(() => {});
 export const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${Math.abs(+v) < 0.05 ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
 
@@ -85,24 +87,30 @@ export function fieldCounts(b: Board | null, rows: BoardRow[]) {
    home's watchlist with the board's plan, so its verdict shows at once. */
 export type PeekAt = { n: GNode; at: { x: number; y: number } };
 const SPARK_MS = 5 * 60000;
+const SPARKS_MAX = 120;
 const sparks = new Map<string, { at: number; c: number[] | null }>();
-const asking = new Map<string, Promise<number[] | null>>();
-function readSpark(k: string, pair: any): Promise<number[] | null> {
+const asking = new Map<string, Promise<number[] | null | false>>();
+/* the closes, null when the pool has none, false when the read did not answer (never kept: the next look asks again) */
+function readSpark(k: string, pair: any): Promise<number[] | null | false> {
   const had = sparks.get(k);
   if (had && Date.now() - had.at < SPARK_MS) return Promise.resolve(had.c);
   let p = asking.get(k);
   if (!p) {
     p = fetchChartOhlcv(pair, '1h')
-      .then(df => (df && df.c.length >= 2 ? df.c.slice(-25) : null))
-      .catch(() => null)
-      .then(c => { sparks.set(k, { at: Date.now(), c }); asking.delete(k); return c; });
+      .then(df => {
+        const c = df && df.c.length >= 2 ? df.c.slice(-25) : null;
+        if (sparks.size >= SPARKS_MAX) sparks.delete(sparks.keys().next().value as string);
+        sparks.set(k, { at: Date.now(), c });
+        return c;
+      }, () => false as const)
+      .finally(() => { asking.delete(k); });
     asking.set(k, p);
   }
   return p;
 }
-/** the last 24 h of closes: undefined while reading, null when there are none */
-function useSpark(k: string, pair: any): number[] | null | undefined {
-  const [c, setC] = useState<number[] | null | undefined>(() => { const h = sparks.get(k); return h && Date.now() - h.at < SPARK_MS ? h.c : undefined; });
+/** the last 24 h of closes: undefined while reading, null when there are none, false when the read did not answer */
+function useSpark(k: string, pair: any): number[] | null | false | undefined {
+  const [c, setC] = useState<number[] | null | false | undefined>(() => { const h = sparks.get(k); return h && Date.now() - h.at < SPARK_MS ? h.c : undefined; });
   useEffect(() => {
     if (!pair) { setC(null); return; }
     let alive = true;
@@ -177,7 +185,7 @@ export function Peek({ peek, q, width, height, close, top: minTop = 12 }: { peek
         </View>
         <View style={[s.spark, { height: SPARK_H }]}>
           {spark ? <PeekSpark c={spark} width={sw} height={SPARK_H} />
-            : <Text style={s.sparkNote}>{spark === undefined ? 'reading the last 24 hours…' : 'no chart for the last 24 hours'}</Text>}
+            : <Text style={s.sparkNote}>{spark === undefined ? 'reading the last 24 hours…' : spark === false ? 'the chart did not answer just now' : 'no chart for the last 24 hours'}</Text>}
         </View>
         {n.lit && n.plan && px != null && px > 0 && (
           <>

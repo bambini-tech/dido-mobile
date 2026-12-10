@@ -14,7 +14,7 @@ import {
   ADDR_GATE, DEXSCREENER, FRESH_CHART_MIN_BARS, GT_CHAIN, GT_PAIRS, ICON_HOST, JUPITER_CHARTS,
   OHLCV_PAGE, OHLCV_SPOT_MAX_RATIO, OHLCV_TIMEOUT_MS, SUPPORTED, TIMEFRAMES, type Timeframe, market,
 } from './config';
-import { getJson, getJsonOnce } from './http';
+import { HttpError, getJson, getJsonOnce } from './http';
 
 export type Pair = any;
 export type Info = any;
@@ -63,7 +63,8 @@ async function gtEnrich(pair: Pair): Promise<Pair> {
     ICON_HOST[chain] ? getJsonOnce(`${ICON_HOST[chain]}/api/v2/tokens/${encodeURIComponent(token)}`, 5000).catch(() => null) : null,
   ]);
   const ga = ((gt || {}).data || {}).attributes || {};
-  if (ga.twitter_handle) info.socials = [{ type: 'twitter', url: `https://x.com/${ga.twitter_handle}` }];
+  const handle = typeof ga.twitter_handle === 'string' ? ga.twitter_handle.trim().replace(/^@/, '') : '';
+  if (/^[A-Za-z0-9_]{1,30}$/.test(handle)) info.socials = [{ type: 'twitter', url: `https://x.com/${handle}` }];
   if (Array.isArray(ga.websites)) info.websites = ga.websites.filter((u: any) => typeof u === 'string').map((url: string) => ({ url }));
   const icon = ex && typeof ex.icon_url === 'string' && ex.icon_url
     ? (ex.icon_url.startsWith('/') ? ICON_HOST[chain] + ex.icon_url : ex.icon_url) : null;
@@ -271,23 +272,35 @@ async function altPoolPairs(pair: Pair): Promise<Pair[]> {
 }
 async function fetchOhlcvFromAltPool(pair: Pair, suffix: string): Promise<Frame | null> {
   for (const alt of await altPoolPairs(pair)) {
-    const url = `${market()}/networks/${gtNetwork(alt)}/pools/${alt.pairAddress}${suffix}`;
+    const url = `${market()}/networks/${gtNetwork(alt)}/pools/${encodeURIComponent(alt.pairAddress || '')}${suffix}`;
     const { df, answered, missing } = await fetchOhlcvUrl(url + encodeURIComponent(ohlcvToken(alt)), pair);
     if (df) return df;
     if (!answered && !missing) break;
   }
   return null;
 }
-async function fetchOhlcvWithFallback(base: string, pair: Pair, suffix: string): Promise<Frame | null> {
+/* A candle read, and whether its source answered at all: no answer (the
+   network, a rate limit, an outage) is not "no candles", and the screen says
+   which (0.18.1). */
+type Got = { df: Frame | null; reached: boolean };
+async function fetchOhlcvWithFallback(base: string, pair: Pair, suffix: string): Promise<Got> {
   const token = ohlcvToken(pair);
   let { df, answered, missing } = await fetchOhlcvUrl(base + encodeURIComponent(token), pair);
-  if (df) return df;
+  if (df) return { df, reached: true };
   if (answered && token !== 'base') {
     df = (await fetchOhlcvUrl(base + 'base', pair)).df;
-    if (df) return df;
+    if (df) return { df, reached: true };
   }
-  if (answered || missing) return await fetchOhlcvFromAltPool(pair, suffix);
-  return null;
+  if (answered || missing) return { df: await fetchOhlcvFromAltPool(pair, suffix), reached: true };
+  return { df: null, reached: false };
+}
+const poolPath = (pair: Pair) => `${market()}/networks/${gtNetwork(pair)}/pools/${encodeURIComponent(pair.pairAddress || '')}`;
+/** CoinGecko's candles, else Jupiter's for a Solana token; reached when either answered. */
+async function candles(pair: Pair, suffix: string, jup: () => Promise<Frame | null>): Promise<Got> {
+  const g = await fetchOhlcvWithFallback(poolPath(pair) + suffix, pair, suffix);
+  if (g.df) return g;
+  const j = await jup();
+  return j ? { df: j, reached: true } : g;
 }
 
 const JUP_INTERVAL: Record<string, string> = {
@@ -321,22 +334,18 @@ async function fetchJupiterCandles(pair: Pair, timeframe: string, aggregate: num
   return candlesMatchSpot(df, pair) ? noteSrc(df, { jup: { mint, interval } }) : null;
 }
 
-async function fetchOhlcv(pair: Pair, aggregate: number, limit: number) {
-  const suffix = `/ohlcv/hour?aggregate=${aggregate}&limit=${limit}&currency=usd&token=`;
-  return (await fetchOhlcvWithFallback(`${market()}/networks/${gtNetwork(pair)}/pools/${pair.pairAddress}` + suffix, pair, suffix))
-    || fetchJupiterCandles(pair, 'hour', aggregate, limit);
+function fetchOhlcv(pair: Pair, aggregate: number, limit: number): Promise<Got> {
+  return candles(pair, `/ohlcv/hour?aggregate=${aggregate}&limit=${limit}&currency=usd&token=`, () => fetchJupiterCandles(pair, 'hour', aggregate, limit));
 }
-async function fetchOhlcvMinute(pair: Pair, limit: number) {
-  const suffix = `/ohlcv/minute?aggregate=1&limit=${limit}&currency=usd&token=`;
-  return (await fetchOhlcvWithFallback(`${market()}/networks/${gtNetwork(pair)}/pools/${pair.pairAddress}` + suffix, pair, suffix))
-    || fetchJupiterCandles(pair, 'minute', 1, limit);
+async function fetchOhlcvMinute(pair: Pair, limit: number): Promise<Frame | null> {
+  return (await candles(pair, `/ohlcv/minute?aggregate=1&limit=${limit}&currency=usd&token=`, () => fetchJupiterCandles(pair, 'minute', 1, limit))).df;
 }
-/** Chart-only candles: never reach the engine. */
+/** Chart-only candles: never reach the engine. Throws when no source answered (an outage, never "no candles"). */
 export async function fetchChartOhlcv(pair: Pair, tf: Timeframe): Promise<Frame | null> {
   const cfg = TIMEFRAMES[tf];
-  const suffix = `/ohlcv/${cfg.path}?aggregate=${cfg.aggregate}&limit=${cfg.limit}&currency=usd&token=`;
-  return (await fetchOhlcvWithFallback(`${market()}/networks/${gtNetwork(pair)}/pools/${pair.pairAddress}` + suffix, pair, suffix))
-    || fetchJupiterCandles(pair, cfg.path, cfg.aggregate, cfg.limit);
+  const g = await candles(pair, `/ohlcv/${cfg.path}?aggregate=${cfg.aggregate}&limit=${cfg.limit}&currency=usd&token=`, () => fetchJupiterCandles(pair, cfg.path, cfg.aggregate, cfg.limit));
+  if (!g.df && !g.reached) throw new HttpError('the chart data did not answer');
+  return g.df;
 }
 /** One page of candles older than `beforeMs`, from the source that served `df`. */
 export async function fetchOlderOhlcv(df: Frame, beforeMs: number): Promise<Frame | null> {
@@ -365,6 +374,8 @@ export type Read = {
   df4: Frame | null;
   df1m: Frame | null;
   note: string | null;
+  /** the candles' sources did not answer (an outage, a rate limit): read again, nothing is wrong with the token */
+  retry?: boolean;
 };
 
 /** The token's info, right away (before any candle), for a first paint. */
@@ -379,7 +390,8 @@ export async function infoFor(pair: Pair): Promise<{ pair: Pair; info: Info }> {
 /** DiDo's runPair, without the page: candles, the fresh-launch fork, the engine. */
 export async function analyzePair(pair: Pair, info: Info): Promise<Read> {
   const TA_MIN_BARS = DD.MIN_ANALYSIS_BARS;
-  const [df1, df4] = await Promise.all([fetchOhlcv(pair, 1, 500), fetchOhlcv(pair, 4, 300)]);
+  const [g1, g4] = await Promise.all([fetchOhlcv(pair, 1, 500), fetchOhlcv(pair, 4, 300)]);
+  const df1 = g1.df, df4 = g4.df;
   if (!df1 || DD.dfLen(df1) < TA_MIN_BARS) {
     const bars1 = df1 ? DD.dfLen(df1) : 0;
     const bars4 = df4 ? DD.dfLen(df4) : 0;
@@ -392,6 +404,8 @@ export async function analyzePair(pair: Pair, info: Info): Promise<Read> {
         note: fresh ? 'fresh launch · no zones until the pool has a few hours of candles'
                     : 'thin history · no zones until the pool has traded for a few hours' };
     }
+    // DiDo's note for a token with too few candles; never for candles that did not come at all
+    if (!df1 && !df4 && !g1.reached && !g4.reached) return { pair, info, res: null, df1: null, df4: null, df1m: null, note: 'the chart data did not answer just now', retry: true };
     return { pair, info, res: null, df1: null, df4: null, df1m: null, note: 'not enough chart history to draw yet' };
   }
   const res = DD.analyze(df1, df4, info.vol_mcap_ratio, info.age_days, info.buys_24h, info.sells_24h,

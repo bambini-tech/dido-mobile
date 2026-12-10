@@ -10,7 +10,10 @@
  *
  * The bytes signed are exactly the bytes wallet.js passes in, after DiDo's
  * transaction check (verify.js) read them; nothing here builds or changes a
- * transaction.
+ * transaction. What the wallet hands back is checked before it is used
+ * (./signed.ts): the message that was checked (or only the wallet's own
+ * guards added, as DiDo's own test decides), signed by the connected key;
+ * a message signature that verifies against it.
  *
  * The wallet's auth token (MWA's "this app may ask again") lives in memory
  * for this run of the app only, like DiDo's rule for the browser: the last
@@ -24,6 +27,7 @@ import {
   SolanaMobileWalletAdapterProtocolErrorCode,
 } from '@solana-mobile/mobile-wallet-adapter-protocol';
 import bs58 from 'bs58';
+import { checkSignature, checkSignedTx, txParts } from './signed';
 
 const CHAIN = 'solana:mainnet';
 export const MWA_NAME = 'Mobile Wallet';
@@ -104,6 +108,10 @@ export function createMwaWallet() {
         return fn(w, pick);
       });
     } catch (e) {
+      /* The wallet no longer knows this app's token (revoked in the wallet,
+         or expired): forgotten, so the next tap authorizes afresh instead of
+         failing the same way until the app restarts. */
+      if (e instanceof SolanaMobileWalletAdapterProtocolError && (e as any).code === SolanaMobileWalletAdapterProtocolErrorCode.ERROR_AUTHORIZATION_FAILED) authToken = null;
       throw walletError(e);
     }
   }
@@ -143,11 +151,13 @@ export function createMwaWallet() {
           const { account, transaction, chain } = inputs[0];
           if (chain && chain !== CHAIN) throw new Error('Mainnet only');
           if (!(transaction instanceof Uint8Array) || !transaction.length) throw new Error('No transaction to sign');
-          const signed = await session(async (w) => {
+          txParts(transaction);   // a transaction, before the wallet is asked
+          const signed = await session(async (w, me) => {
             const r = await w.signTransactions({ payloads: [b64.enc(transaction)] });
             const p = r && r.signed_payloads && r.signed_payloads[0];
             if (typeof p !== 'string') throw new Error('The wallet returned no signed transaction');
-            return b64.dec(p);
+            /* exactly what was checked (or only the wallet's guards added), signed by this account's key (./signed.ts) */
+            return checkSignedTx(transaction, b64.dec(p), me.publicKey, me.address, 'The wallet');
           }, account);
           return [{ signedTransaction: signed }];
         },
@@ -157,14 +167,14 @@ export function createMwaWallet() {
         async signMessage(...inputs: { account: StdAccount; message: Uint8Array }[]) {
           if (inputs.length !== 1) throw new Error('One message at a time');
           const { account, message } = inputs[0];
-          const out = await session(async (w) => {
-            const r = await w.signMessages({ addresses: [b64.enc(account.publicKey)], payloads: [b64.enc(message)] });
+          const out = await session(async (w, me) => {
+            const r = await w.signMessages({ addresses: [b64.enc(me.publicKey)], payloads: [b64.enc(message)] });
             const p = r && r.signed_payloads && r.signed_payloads[0];
             if (typeof p !== 'string') throw new Error('The wallet returned no signature');
             // MWA returns the message with the signature after it: the last 64 bytes.
             const bytes = b64.dec(p);
             if (bytes.length < 64) throw new Error('The wallet returned no signature');
-            return bytes.slice(bytes.length - 64);
+            return checkSignature(message, bytes.slice(bytes.length - 64), me.publicKey, 'The wallet');
           }, account);
           return [{ signedMessage: message, signature: out }];
         },
