@@ -105,10 +105,10 @@ This repository is the submission to the hackathon's CoinGecko application
 (owner, 2026-12-06); CoinGecko's reviewers judge the work from it.
 
 - [ ] `main` carries every build (each session's PR merged)
-- [ ] README: what the app is, CoinGecko as the backbone (reads, Analyst key
+- [x] README: what the app is, CoinGecko as the backbone (reads, Analyst key
       on DiDo's backend), what is new vs reused, install and build, all true
 - [ ] Latest APK attached to a GitHub release, linked from the README
-- [ ] Screenshots of home, garden, token screen, holder map, trade sheet
+- [x] Screenshots of home, garden, token screen, holder map, trade sheet
 - [ ] Demo video (under 3 minutes), linked from the README
 - [ ] `NEW_WORK.md` lists every monorepo change made for the app, dated
 - [ ] No secrets, no personal details in the repository or the APK
