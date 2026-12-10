@@ -114,8 +114,17 @@ its own square or strip, never on text, a control or data of ours, and
 nothing of the app's takes a hue from it. Use those two components, never a
 copy of the image, and only where CoinGecko's data is on screen.
 A buy and a sell in a wallet's trades list take the mint and coral on their
-side words only ("▲ buy" / "▼ sell"), as DiDo's trades pane does; a token's
-day change on a list stays ink (it is the market's figure, not the person's PnL).
+side words only ("▲ buy" / "▼ sell"), as DiDo's trades pane does.
+
+**Price changes take the mint and coral too** (decided 2026-12-10 by the
+owner, as DiDo on the web tints its moves): every PnL figure and every price
+change in the app, through `tintOf` in `src/ui/theme.ts` (the `Change` figure
+in `bits.tsx` uses it): the price over Buy and Sell, search, Discover, the
+home's capsules and field, the wallet's holdings and PnL. A change that
+rounds to 0.0% stays muted with '·'. Only the figure takes the tint: prices,
+values, tickers and labels stay ink, and nothing else (a control, a level,
+the chrome) takes a hue from it. A new moving figure uses `tintOf`, never a
+colour of its own.
 
 ## Windows: one layout, the same everywhere
 

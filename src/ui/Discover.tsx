@@ -1,8 +1,8 @@
 /* The home's Discover section: CoinGecko's lists across every chain the app
  * offers (data/discover.ts), under CoinGecko's own logo. A row is the token's
  * logo, ticker and chain, its price and day's change, and the volume and
- * liquidity behind it; a tap opens its page. Ink only: a day's change is a
- * market figure, not the person's PnL, so it takes no tint. */
+ * liquidity behind it; a tap opens its page. The day's change takes the
+ * mint / coral (tintOf); everything else is ink. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -13,7 +13,7 @@ import type { Pair } from '../data/pipeline';
 import { TokenLogo } from './bits';
 import { Glass, Label, Pill } from './glass';
 import { CoinGeckoLogo, DataByCoinGecko } from './partners';
-import { theme } from './theme';
+import { theme, tintOf } from './theme';
 
 const pct = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${Math.abs(+v) < 0.05 ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v) >= 1000 ? `${Math.round(Math.abs(+v)).toLocaleString('en-US')}` : Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
 const big = (v: number | null | undefined) => (v == null || !(v > 0) ? '–' : DD.fmtLarge(v));
@@ -85,7 +85,7 @@ function Row({ p, kind, first }: { p: Pair; kind: DiscoverKind; first: boolean }
       </View>
       <View style={st.discRight}>
         <Text style={st.discPx} numberOfLines={1}>{p.priceUsd != null ? DD.fmtPrice(+p.priceUsd) : '–'}</Text>
-        {p.priceUsd != null && <Text style={st.discChg} numberOfLines={1}>{pct(chg)}</Text>}
+        {p.priceUsd != null && <Text style={[st.discChg, { color: tintOf(chg) }]} numberOfLines={1}>{pct(chg)}</Text>}
       </View>
     </Pressable>
   );
@@ -103,5 +103,5 @@ const st = StyleSheet.create({
   discSub: { color: theme.mute, fontFamily: theme.mono, fontSize: 10, marginTop: 2, letterSpacing: 0.3 },
   discRight: { alignItems: 'flex-end', flexShrink: 0 },
   discPx: { color: theme.ink, fontFamily: theme.mono, fontSize: 12.5 },
-  discChg: { color: theme.ink, fontFamily: theme.mono, fontSize: 11, marginTop: 2, opacity: 0.8 },
+  discChg: { fontFamily: theme.mono, fontSize: 11, marginTop: 2 },
 });

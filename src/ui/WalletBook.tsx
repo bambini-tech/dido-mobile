@@ -13,7 +13,7 @@ import { ChainTag, TokenLogo, grp } from './bits';
 import { openToken, tapFeel } from './field';
 import { Glass, Label, Pill } from './glass';
 import { DataByCoinGecko } from './partners';
-import { inkA, theme } from './theme';
+import { inkA, theme, tintOf } from './theme';
 
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
 export const usd = (v: number) => (v >= 1e6 ? DD.fmtLarge(v) : `$${v >= 100 ? grp(v) : v.toFixed(2)}`);
@@ -114,7 +114,7 @@ export function Holding({ r, total, last, trust }: { r: Row; total: number; last
           <ChainTag chain={r.chain} theme={theme} />
         </View>
         <Text style={st.sub} numberOfLines={1}>
-          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}{r.ch24 != null && Math.abs(r.ch24) >= 0.05 ? ` · ${r.ch24 >= 0 ? '+' : '−'}${Math.abs(r.ch24).toFixed(Math.abs(r.ch24) >= 100 ? 0 : 1)}% 24h` : ''}
+          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}{r.ch24 != null && Math.abs(r.ch24) >= 0.05 ? <>{' · '}<Text style={{ color: tintOf(r.ch24) }}>{`${r.ch24 >= 0 ? '+' : '−'}${Math.abs(r.ch24).toFixed(Math.abs(r.ch24) >= 100 ? 0 : 1)}%`}</Text>{' 24h'}</> : null}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 3 }}>

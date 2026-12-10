@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.18.0] - 2026-12-10
+
+### Added
+- **Price changes and PnL in mint and coral, everywhere.** A rising price
+  or a profit reads mint, a falling one or a loss coral, as DiDo on the web
+  draws them: the price over Buy and Sell on a token page and its full chart,
+  search results, Discover's lists, the home's trending capsules and watched
+  tokens, the field's cards, a wallet's holdings (their 24h change) and
+  every PnL figure. A change that rounds to 0.0% stays muted with "·".
+  Prices, values and tickers stay ink.
+
+### Developer notes
+- One helper, `tintOf` in `src/ui/theme.ts`; `Change` (`bits.tsx`), the
+  home, Discover, the field and `WalletBook` use it. The field's `pctTxt`
+  now shows '·' for a change that rounds to 0.0, like the home's.
+- CLAUDE.md's brand section records the decision (price changes take the
+  tints; only the figure, never a control or the chrome).
+
 ## [0.17.1] - 2026-12-10
 
 ### Fixed

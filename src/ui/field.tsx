@@ -16,11 +16,11 @@ import { isWatched, toggleWatch, useWatch } from '../state/watch';
 import type { GNode } from './Garden';
 import { TokenLogo } from './bits';
 import { Glass, Pill } from './glass';
-import { inkA, theme } from './theme';
+import { inkA, theme, tintOf } from './theme';
 
 export const openToken = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
 export const tapFeel = () => Haptics.selectionAsync().catch(() => {});
-export const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${+v > 0 ? '▲' : +v < 0 ? '▼' : '·'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
+export const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${Math.abs(+v) < 0.05 ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
 
 /* ---- the read, shared ---- */
 export type FieldData = { board: Board | null; rows: BoardRow[]; q: Map<string, Quote>; err: string | null };
@@ -170,7 +170,7 @@ export function Peek({ peek, q, width, height, close, top: minTop = 12 }: { peek
             <Text style={s.sym} numberOfLines={1}>${n.symbol}</Text>
             <Text style={s.sub} numberOfLines={1}>
               {String(DD.chainTag(n.chain) || n.chain).toUpperCase()}{qq ? ` · ${DD.fmtPrice(qq.px)} ` : ''}
-              {qq && <Text style={{ color: qq.chg == null ? theme.mute : qq.chg > 0 ? theme.up : qq.chg < 0 ? theme.dn : theme.mute }}>{pctTxt(qq.chg)}</Text>}
+              {qq && <Text style={{ color: tintOf(qq.chg) }}>{pctTxt(qq.chg)}</Text>}
             </Text>
           </View>
           <TokenLogo uri={(qq && qq.img) || n.img} symbol={n.symbol} size={30} theme={theme} />
