@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.17.1] - 2026-12-10
+
+### Fixed
+- **A wallet's open PnL counts what it holds.** The wallet total took
+  CoinGecko's wallet-wide figure, which also counts tokens below the dollar
+  floor (a sold-out position's leftover), so a wallet holding one received
+  token read "▼ -$1,753 open PnL on 0 of 1 holdings, against $0.00 paid".
+  It now adds up the holdings on screen only, and shows no open PnL when
+  none of them has a cost.
+- **A sold-out position says so.** "This wallet in $TOKEN" read "OPEN
+  ▼ -$0.00" for a position closed to the last unit; it now reads "sold
+  out", and the "No $TOKEN in this read" line above it is gone.
+- A change that rounds to 0.0% shows no direction ("· 0.0%", never
+  "▼ 0.0%") in Trending and Discover; a holding without a 24 h move drops
+  its "+0.0% 24h".
+- Discover's heading is centred like every other section's, CoinGecko's
+  logo beside it.
+
+### Added
+- **CoinGecko fills the token page's gaps** (its token info, read once per
+  token):
+  - the token's logo when the pool carries none (the head, the sheet, the
+    watchlist, opened lately), so $PENDLE on Arbitrum no longer shows "PE";
+  - the safety answers DigitalDon's own read leaves open: "Can you sell
+    it?" (CoinGecko's honeypot check, which covers most EVM tokens), and
+    mint and freeze authority on Solana. DigitalDon's answer always comes
+    first; CoinGecko's fills only a "no data";
+  - "How does CoinGecko rate it?": CoinGecko's trust score out of 100 and
+    whether it is verified;
+  - "data by CoinGecko" under the checks when one came from it.
+- The portfolio's first screen credits CoinGecko for wallet scans.
+
+### Developer notes
+- Found walking every section on an Android 14 emulator (home, field and
+  its full screen, cards, help, Discover's four tabs, search, token page
+  with the map and its full screen, chart, holders, safety, pool, plan, the
+  trade sheet, a holder's wallet, the portfolio, watching, opened lately),
+  with dido-backend 0.43.0 live.
+- `src/data/cginfo.ts` (new): `networks/{net}/tokens/{addr}/info`, on the
+  relay or keyless, memo of 64. `checksOf(holders, cg)` fills only a
+  `none` answer and marks it `cg`.
+- `merge()`: open PnL = per-token unrealized of the shown holdings with a
+  cost (plus the bot's on uncovered chains); `pnl` stays the bot's (or null)
+  when none.
+- Tests: the open PnL rule, the token-info parser (41 in all).
+
 ## [0.17.0] - 2026-12-09
 
 ### Added

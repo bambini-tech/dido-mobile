@@ -114,7 +114,7 @@ export function Holding({ r, total, last, trust }: { r: Row; total: number; last
           <ChainTag chain={r.chain} theme={theme} />
         </View>
         <Text style={st.sub} numberOfLines={1}>
-          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}{r.ch24 != null ? ` · ${r.ch24 >= 0 ? '+' : '−'}${Math.abs(r.ch24).toFixed(Math.abs(r.ch24) >= 100 ? 0 : 1)}% 24h` : ''}
+          {r.amount != null ? amt(r.amount) : ''}{r.px != null ? ` · ${DD.fmtPrice(r.px)}` : ''}{r.ch24 != null && Math.abs(r.ch24) >= 0.05 ? ` · ${r.ch24 >= 0 ? '+' : '−'}${Math.abs(r.ch24).toFixed(Math.abs(r.ch24) >= 100 ? 0 : 1)}% 24h` : ''}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 3 }}>

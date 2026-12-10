@@ -41,6 +41,7 @@ search, discovery list and, since 0.17.0, every wallet scan starts there.
 | Wallet scans: holdings, value and 24 h change on every EVM chain and Solana | **CoinGecko** wallet balances |
 | Profit and loss: open and taken, average buy price, a wallet's trades in a token | **CoinGecko** wallet PnL and trades |
 | Trades, top holders and top traders of a token | **CoinGecko** (Analyst plan) |
+| Token logos, the honeypot check, Solana mint and freeze authority, a trust score (filling what DigitalDon's checks leave open) | **CoinGecko** token info |
 | Score, zones and trade plan | DigitalDon's analysis engine, on CoinGecko's candles |
 | The holder map's wallet clusters, the entry board, the spam flags, Mantle, Quai and Elysium wallets | DigitalDon's data API |
 | Swaps and cross-chain trades | DiDo's backend (Jupiter, Relay) |
@@ -71,7 +72,7 @@ How the app uses the Analyst plan, so a judge or a contributor can check it:
   per-minute limit and spends at most a 31st of the month a day.
 - **Credited where it shows.** Every screen with CoinGecko's data says so
   with CoinGecko's mark, one tap from its API page: the chart, the pool, the
-  portfolio, a wallet's sheet and Discover.
+  safety checks, the portfolio, a wallet's sheet and Discover.
 
 ## What is new (built from 1 December 2026)
 

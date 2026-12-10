@@ -96,6 +96,15 @@ test('merge: the bot fills in its logos and the chains CoinGecko does not read',
   assert.equal(a[0].usd, 1100, 'CoinGecko\'s value');
 });
 
+test('merge: the open PnL counts the holdings on screen only, never a sold-out token\'s leftover', () => {
+  const sold = { ...cg, unrealized: -1753, pnl: { ...cg.pnl, 'base:0xgone': { realized: 900, unrealized: -1953, avgBuy: 1, avgSell: 2, buys: 1, sells: 3, buyUsd: 100, sellUsd: 1000 } } };
+  const s = book.merge(null, sold, 500);
+  assert.equal(s.pnl.usd, 200, 'only AAA, the one held with a cost');
+  assert.equal(s.pnl.basis, 800);
+  const none = book.merge(null, { ...cg, pnl: {} }, 500);
+  assert.equal(none.pnl, null, 'no held token with a cost: no open PnL figure');
+});
+
 test('merge: without CoinGecko the bot\'s scan is drawn as before', () => {
   assert.equal(book.merge(null, null, 0), null);
 });
@@ -136,4 +145,20 @@ test('discover: the relay-only lists hide when the market is keyless', () => {
   assert.deepEqual(disc.discoverTabs().map(t => t.kind), ['trending', 'gainers', 'new', 'searched']);
   const keyless = load('src/data/discover.ts', { '../engine': { GT }, './config': { ...config, marketIsCoinGecko: () => false }, './http': { getJson: async () => ({}) }, './market': { poolsMulti: async () => [] } });
   assert.deepEqual(keyless.discoverTabs().map(t => t.kind), ['trending']);
+});
+
+/* CoinGecko's token info (src/data/cginfo.ts) */
+const info = load('src/data/cginfo.ts', { './config': config, './http': { getJson: async () => ({}) } });
+
+test('token info: EVM booleans and Solana yes/no read the same way; a missing logo is none', () => {
+  const evm = info.cgInfoOf({ data: { attributes: { image_url: 'https://coin-images.coingecko.com/x.png', is_honeypot: false, mint_authority: null, freeze_authority: null, gt_score: 77.3, gt_verified: true, holders: { count: 69774 } } } });
+  assert.deepEqual(evm, { image: 'https://coin-images.coingecko.com/x.png', honeypot: false, mint: null, freeze: null, score: 77.3, verified: true, holders: 69774 });
+  const sol = info.cgInfoOf({ data: { attributes: { image_url: 'missing.png', is_honeypot: 'unknown', mint_authority: 'no', freeze_authority: 'yes', gt_score: '58.9' } } });
+  assert.equal(sol.image, null);
+  assert.equal(sol.honeypot, null, 'unknown is not an answer');
+  assert.equal(sol.mint, false);
+  assert.equal(sol.freeze, true);
+  assert.equal(sol.score, 58.9);
+  assert.equal(info.cgInfoOf({}), null);
+  assert.equal(info.cgInfoOf({ data: { attributes: { gt_score: 140 } } }).score, null, 'a score off the 0-100 scale is dropped');
 });

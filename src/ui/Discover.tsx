@@ -15,7 +15,7 @@ import { Glass, Label, Pill } from './glass';
 import { CoinGeckoLogo, DataByCoinGecko } from './partners';
 import { theme } from './theme';
 
-const pct = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${+v > 0 ? '▲' : +v < 0 ? '▼' : '·'} ${Math.abs(+v) >= 1000 ? `${Math.round(Math.abs(+v)).toLocaleString('en-US')}` : Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
+const pct = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${Math.abs(+v) < 0.05 ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v) >= 1000 ? `${Math.round(Math.abs(+v)).toLocaleString('en-US')}` : Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
 const big = (v: number | null | undefined) => (v == null || !(v > 0) ? '–' : DD.fmtLarge(v));
 const ago = (t: number | null | undefined) => {
   if (!t) return '';
@@ -42,10 +42,10 @@ export function Discover({ tick }: { tick: number }) {
   const shown = tabs.some(t => t.kind === kind) ? kind : 'trending';
   return (
     <View style={{ marginTop: 22 }}>
+      {/* centred like every other section's label, CoinGecko's logo beside it */}
       <View style={st.discHead}>
         <Label>Discover</Label>
-        <View style={{ flex: 1 }} />
-        <CoinGeckoLogo height={15} />
+        <CoinGeckoLogo height={14} />
       </View>
       {tabs.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.discTabs}>
@@ -92,8 +92,8 @@ function Row({ p, kind, first }: { p: Pair; kind: DiscoverKind; first: boolean }
 }
 
 const st = StyleSheet.create({
-  discHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, marginBottom: 8 },
-  discTabs: { paddingHorizontal: 12, gap: 6, marginBottom: 8 },
+  discHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 8 },
+  discTabs: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 12, gap: 6, marginBottom: 8 },
   discCard: { marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 8 },
   discWait: { paddingVertical: 22, alignItems: 'center', gap: 10 },
   discNote: { color: theme.mute, fontSize: 13 },

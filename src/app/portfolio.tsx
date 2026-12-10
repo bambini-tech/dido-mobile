@@ -17,6 +17,8 @@ import { Book, short } from '../ui/WalletBook';
 import { Glass, Label, Pill } from '../ui/glass';
 import { Failed as FailedScreen } from '../ui/Safe';
 import { Water } from '../ui/Water';
+import { DataByCoinGecko } from '../ui/partners';
+import { walletsOn } from '../data/config';
 import { theme } from '../ui/theme';
 
 export default function Portfolio() {
@@ -63,6 +65,7 @@ export default function Portfolio() {
         {(!has || adding) && (
           <Glass solid radius={22} style={{ padding: 18, gap: 12 }}>
             {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
+            {!has && walletsOn() && <DataByCoinGecko what="wallet scans" />}
             {!b.sol && <Text style={st.small}>{WALLET_WORDS.hint}</Text>}
             {!b.sol && (trade ? <WalletChooser trade={trade} onError={setBad} /> : <ActivityIndicator color={theme.ink} />)}
             {!b.evm && trade && trade.evmWallets().length > 0 && (

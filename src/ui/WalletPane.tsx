@@ -116,8 +116,8 @@ export function WalletBody({ w, scan, busy, err, ok, read }: { w: WalletAsk } & 
           <Glass radius={22} style={{ paddingVertical: 4 }}><Holding r={held} total={scan.total} last /></Glass>
         </View>
       )}
-      {scan && !held && !!tAddr && !busy && <Text style={st.small}>{sym ? `No $${sym} in this read.` : 'Not holding this token in this read.'}</Text>}
-      {!!tAddr && cgCovers(tChain) && <InToken w={w} pnl={pnl} />}
+      {scan && !held && !pnl && !!tAddr && !busy && <Text style={st.small}>{sym ? `No $${sym} in this read.` : 'Not holding this token in this read.'}</Text>}
+      {!!tAddr && cgCovers(tChain) && <InToken w={w} pnl={pnl} holds={!!held} />}
       {scan && <Book s={scan} chain={chain} setChain={setChain} busy={busy} err={err} showUnasked={showUnasked} setShowUnasked={setShowUnasked} theirs />}
     </>
   );
@@ -131,7 +131,7 @@ const amtShort = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e
    (CoinGecko's wallet data, decided 2026-12-09). Shown also when it holds
    none of it any more: a wallet that sold out is the story. Buys and sells
    take the trades pane's mint and coral on their side words only. */
-function InToken({ w, pnl }: { w: WalletAsk; pnl: CgPnl | null }) {
+function InToken({ w, pnl, holds }: { w: WalletAsk; pnl: CgPnl | null; holds: boolean }) {
   const [trades, setTrades] = useState<CgTrade[] | null>(null);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -155,7 +155,7 @@ function InToken({ w, pnl }: { w: WalletAsk; pnl: CgPnl | null }) {
             </View>
             <View style={st.inCell}>
               <Text style={st.inLbl}>OPEN</Text>
-              {pnl.unrealized != null ? <PL pct={null} usdv={pnl.unrealized} size={13} /> : <Text style={st.inVal}>–</Text>}
+              {pnl.unrealized != null && Math.abs(pnl.unrealized) >= 0.005 ? <PL pct={null} usdv={pnl.unrealized} size={13} /> : <Text style={st.inVal}>{!holds && pnl.sells > 0 ? 'sold out' : '–'}</Text>}
             </View>
             <View style={st.inCell}>
               <Text style={st.inLbl}>AVG BUY</Text>

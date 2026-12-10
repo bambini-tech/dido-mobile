@@ -34,7 +34,12 @@ const VIEW_KEY = 'dido.home-view.v1';
 const open = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
 const tap = () => Haptics.selectionAsync().catch(() => {});
 
-const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${+v > 0 ? '▲' : +v < 0 ? '▼' : '·'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
+// a change that rounds to 0.0% has no direction: '·', never ▼ 0.0%
+const pctTxt = (v: number | null | undefined) => {
+  if (v == null || !isFinite(+v)) return '–';
+  const d = Math.abs(+v) >= 100 ? 0 : 1, flat = +Math.abs(+v).toFixed(d) === 0;
+  return `${flat ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v).toFixed(d)}%`;
+};
 
 export default function Home() {
   const insets = useSafeAreaInsets();
