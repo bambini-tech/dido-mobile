@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { DD } from '../engine';
-import { type Theme, inkA } from './theme';
+import { type Theme, inkA, tintOf } from './theme';
 
 export function TokenLogo({ uri, symbol, size, theme }: { uri: string | null | undefined; symbol: string; size: number; theme: Theme }) {
   const r = size / 2;
@@ -26,17 +26,17 @@ export function ChainTag({ chain, theme }: { chain: string; theme: Theme }) {
   );
 }
 
-/** A price change: ink with an arrow (a price move is not PnL, so no tint). */
 /** A whole number grouped by thousands as "853,790", whatever the phone's locale
  * (toLocaleString follows it, and a German phone reads "853.790" as 853 dollars). */
 export const grp = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
+/** A price change, %: mint up, coral down, as DiDo draws it; '·' when it rounds to 0. */
 export function Change({ pct, theme, size = 12 }: { pct: number | null | undefined; theme: Theme; size?: number }) {
   if (pct == null || !Number.isFinite(+pct)) return <Text style={{ color: theme.faint, fontSize: size, fontFamily: theme.mono }}>—</Text>;
-  const v = +pct;
+  const v = +pct, flat = Math.abs(v) < 0.05;
   return (
-    <Text style={{ color: inkA(theme, v === 0 ? 0.45 : 0.85), fontSize: size, fontFamily: theme.mono }} numberOfLines={1}>
-      {v > 0 ? '▲' : v < 0 ? '▼' : '·'} {Math.abs(v) >= 1000 ? grp(Math.abs(v)) : Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)}%
+    <Text style={{ color: tintOf(v), fontSize: size, fontFamily: theme.mono }} numberOfLines={1}>
+      {flat ? '·' : v > 0 ? '▲' : '▼'} {Math.abs(v) >= 1000 ? grp(Math.abs(v)) : Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)}%
     </Text>
   );
 }

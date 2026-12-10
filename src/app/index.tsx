@@ -27,14 +27,19 @@ import { FullButton, WIN } from '../ui/Window';
 import { Safe } from '../ui/Safe';
 import { Discover } from '../ui/Discover';
 import { Water } from '../ui/Water';
-import { theme } from '../ui/theme';
+import { theme, tintOf } from '../ui/theme';
 
 const QUOTE_MS = 60000;      // DiDo's QUOTE_TTL
 const VIEW_KEY = 'dido.home-view.v1';
 const open = (chain: string, address: string) => router.push({ pathname: '/token/[chain]/[address]', params: { chain, address } });
 const tap = () => Haptics.selectionAsync().catch(() => {});
 
-const pctTxt = (v: number | null | undefined) => (v == null || !isFinite(+v) ? '–' : `${+v > 0 ? '▲' : +v < 0 ? '▼' : '·'} ${Math.abs(+v).toFixed(Math.abs(+v) >= 100 ? 0 : 1)}%`);
+// a change that rounds to 0.0% has no direction: '·', never ▼ 0.0%
+const pctTxt = (v: number | null | undefined) => {
+  if (v == null || !isFinite(+v)) return '–';
+  const d = Math.abs(+v) >= 100 ? 0 : 1, flat = +Math.abs(+v).toFixed(d) === 0;
+  return `${flat ? '·' : +v > 0 ? '▲' : '▼'} ${Math.abs(+v).toFixed(d)}%`;
+};
 
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -170,7 +175,7 @@ function Wallet() {
         {!has ? <Text style={st.walHint} numberOfLines={1}>connect your wallet</Text>
           : s ? <>
               <Text style={st.walVal} numberOfLines={1}>{v}</Text>
-              {pl != null && isFinite(pl) && <Text numberOfLines={1} style={[st.walPl, { color: pl > 0 ? theme.up : pl < 0 ? theme.dn : theme.mute }]}>{pctTxt(pl)}</Text>}
+              {pl != null && isFinite(pl) && <Text numberOfLines={1} style={[st.walPl, { color: tintOf(pl) }]}>{pctTxt(pl)}</Text>}
             </>
           : <Text style={st.walHint} numberOfLines={1}>{b.busy ? 'reading…' : 'tap to read'}</Text>}
       </View>
@@ -198,7 +203,7 @@ function Trending({ board, called, q }: { board: Board | null; called: Called[];
             <Pressable key={r.chain + r.address} onPress={() => { tap(); open(r.chain, r.address); }} style={({ pressed }) => [st.capsule, { opacity: pressed ? 0.75 : 1 }]}>
               <TokenLogo uri={(qq && qq.img) || r.img} symbol={r.symbol} size={22} theme={theme} />
               <Text style={st.capSym} numberOfLines={1}>${r.symbol}</Text>
-              <Text style={st.capChg} numberOfLines={1}>{qq ? pctTxt(qq.chg) : String(DD.chainTag(r.chain) || r.chain).toUpperCase()}</Text>
+              <Text style={[st.capChg, qq && { color: tintOf(qq.chg) }]} numberOfLines={1}>{qq ? pctTxt(qq.chg) : String(DD.chainTag(r.chain) || r.chain).toUpperCase()}</Text>
             </Pressable>
           );
         })}
@@ -345,7 +350,7 @@ function Watching({ q }: { q: Map<string, Quote> }) {
             <Pressable key={r.chain + r.address} onPress={() => { tap(); open(r.chain, r.address); }} style={({ pressed }) => [st.watch, { opacity: pressed ? 0.75 : 1 }]}>
               <TokenLogo uri={(qq && qq.img) || r.image} symbol={r.symbol} size={28} theme={theme} />
               <View style={{ flexShrink: 1 }}>
-                <Text style={st.capSym} numberOfLines={1}>${r.symbol} <Text style={st.capChg}>{qq ? `${DD.fmtPrice(qq.px)} ${pctTxt(qq.chg)}` : ''}</Text></Text>
+                <Text style={st.capSym} numberOfLines={1}>${r.symbol} <Text style={st.capChg}>{qq ? `${DD.fmtPrice(qq.px)} ` : ''}</Text>{qq ? <Text style={[st.capChg, { color: tintOf(qq.chg) }]}>{pctTxt(qq.chg)}</Text> : null}</Text>
                 <View style={st.sigRow}>
                   <View style={[st.sigDot, { opacity: sig.k === 'go' ? 1 : sig.k === 'wait' ? 0.55 : 0.3 }]} />
                   <Text style={st.watchWord} numberOfLines={1}>{sig.word}</Text>

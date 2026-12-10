@@ -1,7 +1,8 @@
 /* DiDo's tokens (dido/src/dido.css [data-theme="dark"] and its glass block).
  * DiDo is dark only ("no theme switch"), and so is the app. Ink on paper,
  * emphasis by opacity (1 / .55 / .3 / .14). The only hues are DiDo's
- * documented exceptions: the candle / PnL mint and coral, the token's own
+ * documented exceptions: the mint and coral of candles, PnL and price
+ * changes (tintOf), the token's own
  * colour in the water, the holder map's role tints, wallet logos. */
 
 export type Theme = {
@@ -27,6 +28,14 @@ export const theme: Theme = {
 export const WATER = { rgb: [223, 233, 255] as [number, number, number], gain: 160 };
 
 export function useTheme(): Theme { return theme; }
+
+/** The mint / coral of a figure that moves: PnL or a price change, %, as DiDo
+ * tints them (.dd-pl, .dd-up / .dd-dn). One that rounds to 0.0 has no
+ * direction and stays muted; none at all is faint. */
+export function tintOf(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(+v)) return theme.faint;
+  return Math.abs(+v) < 0.05 ? theme.mute : +v > 0 ? theme.up : theme.dn;
+}
 
 /** An ink colour at an opacity (1 / .55 / .3 / .14 are the brand's steps). */
 export function inkA(_t: Theme, a: number) { return `rgba(237,237,236,${a})`; }

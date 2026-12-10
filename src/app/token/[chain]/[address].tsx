@@ -37,6 +37,7 @@ import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
 import { DataByCoinGecko } from '../../../ui/partners';
+import { cgTokenInfo, type CgInfo } from '../../../data/cginfo';
 import { setTokenOnScreen, tradesChain } from '../../../trade';
 import { useTrade } from '../../../trade/useTrade';
 
@@ -89,21 +90,29 @@ function verdictOf(res: any, info: any): { head: string; body: string; h: 'st' |
 
 /* The safety checks DiDo's band shows on dido.surf (honeypot, mint, freeze,
    owner, tax), as questions. Missing is "?", never "safe". */
-type Check = { q: string; a: string; state: 'ok' | 'bad' | 'none' };
-function checksOf(holders: Holders | null): Check[] {
-  const sec = holders && holders.base && holders.base.security;
-  if (!sec) return [];
+type Check = { q: string; a: string; state: 'ok' | 'bad' | 'none'; cg?: boolean };
+function checksOf(holders: Holders | null, cg: CgInfo | null): Check[] {
+  const sec = (holders && holders.base && holders.base.security) || null;
+  if (!sec && !cg) return [];
+  const s: any = sec || {};
   const tri = (v: any, q: string, ok: string, bad: string): Check => v === true ? { q, a: ok, state: 'ok' } : v === false ? { q, a: bad, state: 'bad' } : { q, a: 'no data', state: 'none' };
+  // CoinGecko answers only where DigitalDon's read has none (`cg: true` credits it)
+  const fill = (own: Check, v: boolean | null, okA: string, badA: string): Check =>
+    own.state !== 'none' || v == null ? own : v ? { q: own.q, a: badA, state: 'bad', cg: true } : { q: own.q, a: okA, state: 'ok', cg: true };
   const out: Check[] = [];
-  out.push(sec.honeypot === 'yes' ? { q: 'Can you sell it?', a: 'honeypot', state: 'bad' } : sec.honeypot === 'no' ? { q: 'Can you sell it?', a: 'sells ok', state: 'ok' } : { q: 'Can you sell it?', a: 'no data', state: 'none' });
-  out.push(tri(sec.renounced_mint, 'Can more be minted?', 'mint off', 'can mint'));
-  out.push(tri(sec.renounced_freeze, 'Can your tokens be frozen?', 'freeze off', 'can freeze'));
-  if (sec.owner_renounced != null) out.push(tri(sec.owner_renounced, 'Does someone own the contract?', 'renounced', 'owned'));
-  const tax = [sec.buy_tax, sec.sell_tax].map((t: any) => (t == null || t === '') ? null : +t);
+  out.push(fill(s.honeypot === 'yes' ? { q: 'Can you sell it?', a: 'honeypot', state: 'bad' } : s.honeypot === 'no' ? { q: 'Can you sell it?', a: 'sells ok', state: 'ok' } : { q: 'Can you sell it?', a: 'no data', state: 'none' },
+    cg ? cg.honeypot : null, 'sells ok', 'honeypot'));
+  out.push(fill(tri(s.renounced_mint, 'Can more be minted?', 'mint off', 'can mint'), cg ? cg.mint : null, 'mint off', 'can mint'));
+  out.push(fill(tri(s.renounced_freeze, 'Can your tokens be frozen?', 'freeze off', 'can freeze'), cg ? cg.freeze : null, 'freeze off', 'can freeze'));
+  const sec2 = s;
+  if (sec2.owner_renounced != null) out.push(tri(sec2.owner_renounced, 'Does someone own the contract?', 'renounced', 'owned'));
+  const tax = [sec2.buy_tax, sec2.sell_tax].map((t: any) => (t == null || t === '') ? null : +t);
   if (tax[0] != null || tax[1] != null) {
     const m = Math.max(tax[0] || 0, tax[1] || 0), hi = m <= 1 ? m * 100 : m;
     out.push({ q: 'Does it take a tax?', a: `tax ${hi.toFixed(hi % 1 ? 1 : 0)}%`, state: hi >= 10 ? 'bad' : 'ok' });
   }
+  // CoinGecko's trust score of the token (its pools, trading, age, info and holders)
+  if (cg && cg.score != null) out.push({ q: 'How does CoinGecko rate it?', a: `${Math.round(cg.score)}/100${cg.verified ? ' · verified' : ''}`, state: cg.score < 30 ? 'bad' : 'ok', cg: true });
   return out;
 }
 
@@ -176,7 +185,16 @@ export default function TokenScreen() {
   useEffect(() => { load(); }, [chain, address]);
 
   /* the token ground, opened lately, and the watchlist's verdict from this read */
-  const logo = head?.info?.image_url || null;
+  /* CoinGecko's facts about the token: its logo when the pair has none, and
+     the safety answers DigitalDon's read leaves open (data/cginfo.ts) */
+  const [cg, setCg] = useState<CgInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setCg(null);
+    cgTokenInfo(String(chain), String(address)).then(v => { if (alive) setCg(v); });
+    return () => { alive = false; };
+  }, [chain, address]);
+  const logo = head?.info?.image_url || cg?.image || null;
   useEffect(() => {
     let alive = true;
     setTint(null);
@@ -185,8 +203,8 @@ export default function TokenScreen() {
   }, [logo]);
   useEffect(() => {
     const i = head?.info;
-    if (i) opened({ chain: i.chain, address: i.address, symbol: i.symbol, name: i.name, image: i.image_url || null });
-  }, [head]);
+    if (i) opened({ chain: i.chain, address: i.address, symbol: i.symbol, name: i.name, image: logo });
+  }, [head, logo]);
   useEffect(() => {
     const i = head?.info, r = read?.res;
     if (i && r) absorb(i.chain, i.address, { score: r.score, price: i.price_usd || null, st: planOf(r, 'st'), lt: planOf(r, 'lt'), native: !!r.native }).catch(() => {});
@@ -233,7 +251,7 @@ export default function TokenScreen() {
   const watched = info ? isWatched(info.chain, info.address) : false;
   const star = async () => {
     if (!info || !head) return;
-    const on = await toggleWatch({ chain: info.chain, address: info.address, pool: head.pair.pairAddress, symbol: info.symbol, name: info.name, image: info.image_url,
+    const on = await toggleWatch({ chain: info.chain, address: info.address, pool: head.pair.pairAddress, symbol: info.symbol, name: info.name, image: logo,
       last: res ? { score: res.score, price: info.price_usd || null, st: planOf(res, 'st'), lt: planOf(res, 'lt'), native: !!res.native } : null });
     Haptics.notificationAsync(on ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
   };
@@ -334,7 +352,7 @@ export default function TokenScreen() {
   );
 
   const v = info ? verdictOf(res, info) : null;
-  const checks = checksOf(holders);
+  const checks = checksOf(holders, cg);
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -367,7 +385,7 @@ export default function TokenScreen() {
         </Pressable>
         {info ? (
           <View style={st.title}>
-            <TokenLogo uri={info.image_url} symbol={info.symbol} size={30} theme={theme} />
+            <TokenLogo uri={logo} symbol={info.symbol} size={30} theme={theme} />
             <View style={{ flexShrink: 1, minWidth: 0 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={[st.titleText, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
@@ -481,7 +499,7 @@ export default function TokenScreen() {
           <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.bg }}>
             <Water />
             <View style={[st.fullTop, { paddingTop: insets.top + WIN.inset, paddingRight: WIN.btn + WIN.inset + 8 }]}>
-              <TokenLogo uri={info.image_url} symbol={info.symbol} size={28} theme={theme} />
+              <TokenLogo uri={logo} symbol={info.symbol} size={28} theme={theme} />
               <View style={{ flexShrink: 1, minWidth: 0 }}>
                 <Text style={[st.fullSym, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -689,6 +707,7 @@ function SafetyPage({ checks, holders, theme }: { checks: Check[]; holders: Hold
         </View>
       ))}
       <Text style={[st.quality, { color: theme.faint }]}>"No data" means the check could not be read, never that it is safe.</Text>
+      {checks.some(c => c.cg) && <DataByCoinGecko what="some checks" style={{ alignSelf: 'center', marginTop: 12 }} />}
     </View>
   );
 }

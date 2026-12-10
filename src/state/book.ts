@@ -202,7 +202,10 @@ export function merge(raw: any | null, cg: CgWallet | null, at: number): Scan | 
   for (const r of bot ? bot.rows : []) botBy.set(rowKey(r), r);
   const rows: Row[] = [];
   const used = new Set<string>();
-  let basis = 0;
+  // open PnL and what was paid, on the holdings on screen only: CoinGecko's
+  // wallet total also counts tokens under the dollar floor (a sold-out
+  // position's dust), which would read as a loss on nothing held
+  let basis = 0, open = 0, openN = 0;
   for (const c of cg.rows) {
     if (!chainOn(c.chain)) continue;
     const k = rowKey(c);
@@ -212,14 +215,19 @@ export function merge(raw: any | null, cg: CgWallet | null, at: number): Scan | 
     const thin = !b && !c.native && c.reserve != null && c.reserve < THIN_POOL_USD;
     const p = c.native ? null : cg.pnl[tkey(c.chain, c.address)] || null;
     const pct = p && p.avgBuy != null && p.avgBuy > 0 && c.px != null ? (c.px / p.avgBuy - 1) * 100 : null;
-    if (pct != null && c.amount != null) basis += p!.avgBuy! * c.amount;
+    const unasked = b ? b.unasked : thin, isTrusted = b ? b.trusted : thin && trusted.has(tkey(c.chain, c.address));
+    if (pct != null && c.amount != null && (!unasked || isTrusted)) {
+      basis += p!.avgBuy! * c.amount;
+      open += p!.unrealized != null ? p!.unrealized : (c.px! - p!.avgBuy!) * c.amount;
+      openN++;
+    }
     rows.push({
       chain: c.chain, address: c.address, native: c.native, symbol: c.symbol !== '?' ? c.symbol : b ? b.symbol : '?', name: c.name || (b ? b.name : ''),
       usd: c.usd, amount: c.amount, px: c.px, img: b ? b.img : null,
       pl: pct != null ? pct : b ? b.pl : null, plUsd: p && p.unrealized != null ? p.unrealized : b ? b.plUsd : null,
       // a token only CoinGecko lists, in a pool too thin to sell into, counts as
       // sent unasked (hidden until trusted) unless the bot's spam read lists it
-      unasked: b ? b.unasked : thin, trusted: b ? b.trusted : thin && trusted.has(tkey(c.chain, c.address)), ch24: c.ch24, realized: p ? p.realized : null,
+      unasked, trusted: isTrusted, ch24: c.ch24, realized: p ? p.realized : null,
     });
   }
   for (const r of bot ? bot.rows : []) if (!used.has(rowKey(r))) { used.add(rowKey(r)); rows.push(r); }
@@ -234,8 +242,8 @@ export function merge(raw: any | null, cg: CgWallet | null, at: number): Scan | 
   const other = (raw && Array.isArray(raw.chains) ? raw.chains : [])
     .filter((c: any) => c && chainOn(c.chain) && !covered.has(c.chain) && c.pnl && num(c.pnl.unrealized_usd) != null && num(c.pnl.basis_usd) != null);
   let pnl = bot ? bot.pnl : null;
-  if (cg.unrealized != null) {
-    const usdv = cg.unrealized + other.reduce((t: number, c: any) => t + num(c.pnl.unrealized_usd)!, 0);
+  if (openN > 0) {
+    const usdv = open + other.reduce((t: number, c: any) => t + num(c.pnl.unrealized_usd)!, 0);
     const paid = basis + other.reduce((t: number, c: any) => t + num(c.pnl.basis_usd)!, 0);
     const shown = rows.filter(r => !r.unasked || r.trusted);
     pnl = { usd: usdv, pct: paid > 0 ? usdv / paid * 100 : null, basis: paid, n: shown.filter(r => r.pl != null).length, of: shown.length };
