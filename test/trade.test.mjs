@@ -85,7 +85,7 @@ t('connect, then the sheet asks the backend for a quote', async () => {
     calls.push({ url: String(url), init });
     if (String(url).startsWith('https://backend.test/v1/quote')) return new Response(JSON.stringify({ ok: false, error: 'provider_down' }), { status: 503 });
     if (String(url).startsWith('https://backend.test/v1/region')) return new Response(JSON.stringify({ ok: true, data: { trading: true } }));
-    if (String(url).startsWith('https://backend.test')) return new Response(JSON.stringify({ ok: true, data: {} }));
+    if (String(url).startsWith('https://backend.test/')) return new Response(JSON.stringify({ ok: true, data: {} }));
     return new Response(JSON.stringify([]), { status: 200 }); // the market's prices
   };
   const { H, T } = load(features, fakeFetch);
@@ -98,7 +98,7 @@ t('connect, then the sheet asks the backend for a quote', async () => {
   for (let i = 0; i < 40 && !calls.some((c) => c.url.includes('/v1/quote')) && flow.state.stage !== 'error'; i++) await new Promise((r) => setTimeout(r, 50));
   flow.close();
   // Every backend call went to the configured backend, with no Origin (a native client has none).
-  for (const c of calls.filter((x) => x.url.startsWith('https://backend.test'))) {
+  for (const c of calls.filter((x) => x.url.startsWith('https://backend.test/'))) {
     assert.equal(((c.init && c.init.headers) || {}).Origin, undefined);
   }
   assert.ok(calls.some((c) => c.url.startsWith('https://backend.test/')), 'the backend was asked');

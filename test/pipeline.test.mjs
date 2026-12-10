@@ -66,8 +66,13 @@ t('a chart timeframe that did not come throws; one that answered empty is null',
 
 t('a pool address is a path segment, never a path', async () => {
   const urls = [];
-  const P = pipeline(async (url) => { urls.push(String(url)); throw new HttpError('HTTP 404', 404); });
+  const P = pipeline(async (url) => { urls.push(new URL(String(url))); throw new HttpError('HTTP 404', 404); });
   await P.fetchChartOhlcv({ ...pair, pairAddress: '../../simple/price?x=' }, '1d').catch(() => null);
-  assert.ok(urls.length > 0);
-  for (const u of urls.filter((x) => x.startsWith('https://market.example'))) assert.ok(!u.includes('/../'), u);
+  const market = urls.filter((u) => u.host === 'market.example');
+  assert.ok(market.length > 0, 'the market was asked');
+  for (const u of market) {
+    // the pool stays one segment under /pools/, and nothing of it reaches the query
+    assert.match(u.pathname, /^\/networks\/[^/]+\/pools\/[^/]+\/ohlcv\//, u.href);
+    assert.ok(!u.pathname.includes('/../') && !u.searchParams.has('x'), u.href);
+  }
 });
