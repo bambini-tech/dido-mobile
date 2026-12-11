@@ -1,11 +1,33 @@
 name: release
 
-# Bump the version on main and a tag plus a GitHub Release follow, with the
-# notes from that version's CHANGELOG.md section. The version lives in
-# package.json and app.json (expo.version) and both must agree
-# (scripts/release-notes.mjs). A version that already has its tag is skipped,
-# so re-running is always safe. The APK is attached by a maintainer: CI holds
-# no signing key and no checkout of the DigitalDon monorepo the build needs.
+# A new version on main gets its tag and a GitHub release, with the notes from
+# that version's CHANGELOG.md section (scripts/release-notes.mjs; the version
+# lives in package.json and app.json and both must agree). Then CI builds the
+# APK from that tag, signs it with the project's release key and attaches it
+# to the release as dido.apk: one name on every release, so
+# https://github.com/bambini-tech/dido-mobile/releases/latest/download/dido.apk
+# is always the newest APK. A version that already has its tag is not
+# released again. Running this workflow by hand on main builds the current
+# version's APK again and replaces its dido.apk (the first time the release
+# key is set up, say).
+#
+# Four jobs, each holding only what it needs. Code running in a job can read
+# every secret that job is given, so no secret shares a job with a dependency:
+#   release  tags and publishes the release; the only job besides `sign` that
+#            writes, and only on main
+#   engine   the only job with the DigitalDon read token: takes the engine,
+#            the holder map and DiDo's trade modules out of the monorepo at
+#            the commit engine.lock pins, with Node's built-ins and the two
+#            repositories' own scripts; no npm package, no Gradle
+#   apk      no secret: checks those files against engine.lock, installs with
+#            npm ci --ignore-scripts, runs the tests and builds the APK
+#   sign     the only job with the release key: signs exactly the APK the
+#            build made (its SHA-256 is handed over, then checked), attaches
+#            it; runs nothing from npm or Gradle
+# The secrets live in the `release` environment (main only). Without them the
+# jobs that need them stop with a note and the release stands as it is. The
+# artifacts passed between jobs are kept for a day; what they hold ships in
+# the public APK and DiDo's public pages anyway. RELEASING.md has the setup.
 on:
   push:
     branches: [main]
@@ -15,36 +37,262 @@ on:
       - CHANGELOG.md
   workflow_dispatch:
 
-# Only this workflow writes, only on main, and only tags and releases.
 permissions:
-  contents: write
+  contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
+# bash with pipefail: a step fails when any command in a pipe does.
+defaults:
+  run:
+    shell: bash
 
+# No queue for the whole run (a build takes about 25 minutes, and a third
+# run arriving would cancel the one waiting): only the two short steps that
+# must not overlap wait for each other, making a tag, and attaching one
+# version's APK.
 jobs:
   release:
+    # Releases come from main only, also when the workflow is run by hand.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: release-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      created: ${{ steps.tag.outputs.created }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       - name: Tag and release the version if it has no tag yet
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="$(node scripts/release-notes.mjs --version)"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
           if gh release view "v$V" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then
             echo "v$V is already released."
+            echo "created=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node scripts/release-notes.mjs > notes.md
           gh release create "v$V" --target "$GITHUB_SHA" --title "DiDo Mobile $V" --notes-file notes.md
+          echo "created=true" >> "$GITHUB_OUTPUT"
           echo "Released v$V."
+
+  engine:
+    needs: release
+    if: needs.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.ready.outputs.ok }}
+    env:
+      V: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Is the release build set up?
+        id: ready
+        env:
+          HAS_TOKEN: ${{ secrets.DIGITALDON_READ_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=No APK built::The release environment has no DIGITALDON_READ_TOKEN, so v$V gets no APK from CI (RELEASING.md)."
+
+      - name: Check out the release
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+          path: app
+          persist-credentials: false
+
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: The version, and the DigitalDon commit the engine is pinned to
+        if: steps.ready.outputs.ok == 'true'
+        id: pin
+        working-directory: app
+        run: |
+          test "$(node -p "require('./package.json').version")" = "$V"
+          test "$(node -p "require('./app.json').expo.version")" = "$V"
+          commit="$(node -p "JSON.parse(require('fs').readFileSync('engine.lock', 'utf8')).commit")"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Check out DigitalDon at that commit (read-only token)
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bambini-tech/DigitalDon
+          ref: ${{ steps.pin.outputs.commit }}
+          token: ${{ secrets.DIGITALDON_READ_TOKEN }}
+          path: digitaldon
+          persist-credentials: false
+
+      - name: Take the engine out, checked against engine.lock
+        if: steps.ready.outputs.ok == 'true'
+        working-directory: app
+        run: DIGITALDON_DIR=../digitaldon node tools/sync-engine.mjs
+
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine
+          path: app/src/engine/*.generated.*
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  apk:
+    needs: [release, engine]
+    if: needs.engine.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.built.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: The engine files, checked against engine.lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          id="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "engine")][0].id // empty')"
+          test -n "$id"
+          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/engine.zip"
+          unzip -q -o "$RUNNER_TEMP/engine.zip" -d src/engine
+          node tools/sync-engine.mjs --check
+          node -e "
+            const read = (f) => JSON.parse(require('fs').readFileSync(f, 'utf8'));
+            const meta = read('src/engine/meta.generated.json'), lock = read('engine.lock');
+            if (meta.commit !== lock.commit || meta.engine_version !== lock.engine_version) {
+              console.error('meta.generated.json does not match engine.lock');
+              process.exit(1);
+            }"
+
+      - name: Install (exact lockfile, no install scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Test with the real engine
+        run: npm test
+
+      - name: Build the release APK (arm64)
+        env:
+          CI: '1'
+          NODE_ENV: production
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?no JDK 21 on this runner}"
+          npx expo prebuild --platform android --no-install
+          cd android
+          # Three workers, as every APK built by hand: with four, the native
+          # compilers ran a 16 GB machine out of memory in a rehearsal.
+          ./gradlew assembleRelease --no-daemon --max-workers=3 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx6g
+
+      # The signing job takes exactly this file: it checks the hash handed
+      # over here (a job output) against the artifact it downloads.
+      - name: Note the APK's SHA-256
+        id: built
+        run: |
+          sum="$(sha256sum android/app/build/outputs/apk/release/app-release.apk | cut -d ' ' -f 1)"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-unsigned
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  sign:
+    needs: [release, apk]
+    if: needs.apk.outputs.sha256 != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    # Two runs of one version (a release and a run by hand) attach one after
+    # the other, so dido.apk and its .sha256 always come from the same run.
+    concurrency:
+      group: release-sign-${{ needs.release.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      V: ${{ needs.release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Is the release key set up?
+        id: ready
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' }}
+        run: |
+          if [ "$HAS_KEY" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=No APK attached::The release environment has no release key, so v$V gets no APK from CI (RELEASING.md)."
+
+      # The signing script comes with this workflow (the commit that runs
+      # it), not with the tag: an older release signed again by hand gets
+      # today's script.
+      - name: Check out the signing script
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/sign-apk.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch the APK the build made, and check it is that one
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          BUILT_SHA256: ${{ needs.apk.outputs.sha256 }}
+        run: |
+          id="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "apk-unsigned")][0].id // empty')"
+          test -n "$id"
+          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/apk.zip"
+          unzip -q "$RUNNER_TEMP/apk.zip" -d "$RUNNER_TEMP/in"
+          echo "$BUILT_SHA256  $RUNNER_TEMP/in/app-release.apk" | sha256sum -c -
+
+      - name: Sign with the release key
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?no JDK 21 on this runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash scripts/sign-apk.sh "$RUNNER_TEMP/in/app-release.apk" dido.apk "$V" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach it to the release
+        if: steps.ready.outputs.ok == 'true'
+        run: gh release upload "v$V" dido.apk dido.apk.sha256 --clobber

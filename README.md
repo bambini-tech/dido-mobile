@@ -33,7 +33,7 @@ what the chart says, and lets you buy or sell from your phone's own wallet,
 Built for the **Solana Mobile (Seeker) track of the Long Tail hackathon**
 (Superteam × CoinGecko), with **CoinGecko's API as its data backbone**.
 
-**[Download the APK](https://github.com/bambini-tech/dido-mobile/releases/latest)** ·
+**[Download the APK](https://github.com/bambini-tech/dido-mobile/releases/latest/download/dido.apk)** ·
 [For judges](#for-judges) ·
 [How CoinGecko powers it](#coingecko-is-the-star) ·
 [Every chain as one](#every-chain-one-experience) ·
@@ -213,9 +213,12 @@ flowchart LR
 ## For judges
 
 **Install.** On an arm64 Android phone (Android 7 or later; built for the
-Seeker), open the [latest release](https://github.com/bambini-tech/dido-mobile/releases/latest),
-download the APK and open it, allowing installs from your browser when
-asked. Test builds are signed with a development key.
+Seeker), download
+**[dido.apk](https://github.com/bambini-tech/dido-mobile/releases/latest/download/dido.apk)**
+(the [latest release](https://github.com/bambini-tech/dido-mobile/releases/latest)'s
+APK, its SHA-256 beside it) and open it, allowing installs from your browser
+when asked. Builds from before the release key were signed with a
+development key: if one is on the phone, uninstall it first.
 
 **A five-minute tour:**
 
@@ -282,7 +285,8 @@ and two holder-map fixes found while building the app. Each is dated in
 
 Planned before the deadline (15 December 2026), and not claimed until it is
 in a build: the home-screen widget, alerts, camera scan, the Seeker Genesis
-Token tier and SKR, and dApp Store packaging with a release-signed APK.
+Token tier and SKR, and dApp Store packaging (the release-signed APK comes
+from CI once the release key is set up, [`RELEASING.md`](RELEASING.md)).
 
 ## Architecture
 
@@ -312,7 +316,8 @@ cd android && ./gradlew assembleRelease
 ```
 
 `engine.lock` pins the DigitalDon commit and engine version the app ships.
-Checks:
+CI builds every release the same way and signs it
+([`RELEASING.md`](RELEASING.md)). Checks:
 
 ```bash
 npm run typecheck && npm test
@@ -332,9 +337,12 @@ npm run typecheck && npm test
 - **CI** runs on every pull request with a read-only token and no secrets: a
   secret scan, a locked install without install scripts, a dependency audit,
   the typecheck and the tests.
-- **Releases** are made by CI: a new version on `main` gets its `vX.Y.Z` tag
-  and a GitHub release with that version's notes from
-  [`CHANGELOG.md`](CHANGELOG.md).
+- **Releases** are made by CI: a new version on `main` gets its `vX.Y.Z` tag,
+  a GitHub release with that version's notes from
+  [`CHANGELOG.md`](CHANGELOG.md), and its APK as `dido.apk`, built from the
+  tag and signed with the release key, with its SHA-256 beside it. Each
+  secret sits in a job of its own that runs no dependency: the build itself
+  holds none ([`RELEASING.md`](RELEASING.md)).
 - Contributors turn on the same secret scan before every commit with
   `git config core.hooksPath .githooks`.
 

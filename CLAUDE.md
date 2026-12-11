@@ -55,8 +55,12 @@ it, so every session keeps it ready to review:
   DiDo's backend, never on the phone), what is new, and how to install and
   build it. Keep it true after every change: a feature is listed as built
   only once it is in a build; planned work is labelled as planned.
-- **Installable without building.** Every APK handed out is attached to a
-  GitHub release (`v<version>`), and the README links the latest one.
+- **Installable without building.** Every release carries its APK as
+  `dido.apk` (with `dido.apk.sha256`), built and signed by CI, and the README
+  links `releases/latest/download/dido.apk`, which always serves the newest.
+  A session's own test build is signed with the development key and does not
+  install over a release-signed app: for a phone that has the release build,
+  point to the release's `dido.apk` instead of sending a file.
 - **Nothing private in it.** The repository is public: no keys, no secrets,
   no signing keys, no owner's personal details, no internal hosts beyond
   DigitalDon's public API.
@@ -75,15 +79,24 @@ checks), and `CHANGELOG.md`, newest on top, `## [X.Y.Z] - YYYY-MM-DD` with
 `### Added/Changed/Fixed`. `android.versionCode` goes up by one with every APK
 handed out. Merging a new version to `main` makes CI tag `vX.Y.Z` and publish
 the release with that section as its notes (`.github/workflows/release.yml`,
-`scripts/release-notes.mjs`); never tag by hand. The owner attaches the APK to
-that release.
+`scripts/release-notes.mjs`); never tag by hand. The same workflow builds the
+APK from the tag, signs it with the release key and attaches it as `dido.apk`
+(`RELEASING.md`, `scripts/sign-apk.sh`). Never attach a hand-built APK once
+the release key is set up: it carries another key, and phones refuse to
+update from one to the other.
 
 ## Repository security (decided 2026-12-07, same standard as ZUUM)
 
 - `npm test` and `node scripts/scan-secrets.mjs` before every push; CI's
-  `checks` (`.github/workflows/ci.yml`) must be green to merge. CI has a
-  read-only token and no secrets; only the release job writes, only on
-  `main`, only tags and releases.
+  `checks` (`.github/workflows/ci.yml`) must be green to merge. CI on pull
+  requests has a read-only token and no secrets. Only the release workflow
+  writes, only on `main`, only tags, releases and their APK.
+- The release workflow's two secrets (a read-only DigitalDon token, the
+  release key) live in the `release` environment, limited to `main`, each in
+  a job of its own that runs no dependency: code in a job can read every
+  secret that job is given. The job that installs and builds holds none, and
+  the signing job takes only the APK whose SHA-256 the build handed over. A
+  change to `release.yml` or `scripts/sign-apk.sh` keeps that split.
 - The secret scan runs as the pre-commit hook:
   `git config core.hooksPath .githooks`. Fix a finding, never the scan.
 - `SECURITY.md` says what the app promises (no key in it, every transaction
