@@ -14,7 +14,9 @@ downloads the newest one:
    needs (code running in a job can read every secret the job is given, so no
    secret shares a job with a dependency):
    - **release** tags `vX.Y.Z` and publishes the GitHub release, with the
-     changelog section as its notes.
+     changelog section as its notes. It is not marked the latest release
+     yet: the link above serves the latest release's `dido.apk`, so it keeps
+     serving the previous APK while this one builds (about 25 minutes).
    - **engine** checks out DigitalDon at the commit `engine.lock` pins, with
      a read-only token, and takes the engine, the holder map and DiDo's trade
      modules out of it (`tools/sync-engine.mjs`, checked against
@@ -29,13 +31,15 @@ downloads the newest one:
      checked), signs it (`scripts/sign-apk.sh`: it must be DiDo at that
      version, with one signer, and the release certificate when one is
      pinned) and attaches `dido.apk` and `dido.apk.sha256` to the release.
-     The run's summary shows the version, the APK's SHA-256 and the
+     Only then does it mark the release the latest, which moves the link to
+     it. The run's summary shows the version, the APK's SHA-256 and the
      certificate.
 3. Running the workflow by hand on `main` (Actions, release, Run workflow)
    builds the current version's APK again and replaces its `dido.apk`.
 
 Until the secrets below exist, the **engine** and **sign** jobs stop with a
-note and the release stands without an APK.
+note, and the release stands without an APK and is not marked the latest:
+the link keeps serving the last APK attached.
 
 ## One-time setup (the owner)
 

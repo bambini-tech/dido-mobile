@@ -6,8 +6,10 @@ name: release
 # APK from that tag, signs it with the project's release key and attaches it
 # to the release as dido.apk: one name on every release, so
 # https://github.com/bambini-tech/dido-mobile/releases/latest/download/dido.apk
-# is always the newest APK. A version that already has its tag is not
-# released again. Running this workflow by hand on main builds the current
+# is always the newest APK. A new release becomes the latest only once its
+# dido.apk is attached, so that link keeps serving the previous APK while the
+# new one builds (about 25 minutes), never a release without one. A version
+# that already has its tag is not released again. Running this workflow by hand on main builds the current
 # version's APK again and replaces its dido.apk (the first time the release
 # key is set up, say).
 #
@@ -85,7 +87,9 @@ jobs:
             exit 0
           fi
           node scripts/release-notes.mjs > notes.md
-          gh release create "v$V" --target "$GITHUB_SHA" --title "DiDo Mobile $V" --notes-file notes.md
+          # Not the latest yet: the sign job makes it the latest once its APK
+          # is attached (the README links the latest release's dido.apk).
+          gh release create "v$V" --target "$GITHUB_SHA" --title "DiDo Mobile $V" --notes-file notes.md --latest=false
           echo "created=true" >> "$GITHUB_OUTPUT"
           echo "Released v$V."
 
@@ -109,7 +113,7 @@ jobs:
         run: |
           if [ "$HAS_TOKEN" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "ok=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=No APK built::The release environment has no DIGITALDON_READ_TOKEN, so v$V gets no APK from CI (RELEASING.md)."
+          echo "::notice title=No APK built::The release environment has no DIGITALDON_READ_TOKEN, so v$V gets no APK from CI and is not made the latest release (RELEASING.md)."
 
       - name: Check out the release
         if: steps.ready.outputs.ok == 'true'
@@ -256,7 +260,7 @@ jobs:
         run: |
           if [ "$HAS_KEY" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "ok=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=No APK attached::The release environment has no release key, so v$V gets no APK from CI (RELEASING.md)."
+          echo "::notice title=No APK attached::The release environment has no release key, so v$V gets no APK from CI and is not made the latest release (RELEASING.md)."
 
       # The signing script comes with this workflow (the commit that runs
       # it), not with the tag: an older release signed again by hand gets
@@ -293,6 +297,9 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           bash scripts/sign-apk.sh "$RUNNER_TEMP/in/app-release.apk" dido.apk "$V" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Attach it to the release
+      - name: Attach it to the release, and make that the latest release
         if: steps.ready.outputs.ok == 'true'
-        run: gh release upload "v$V" dido.apk dido.apk.sha256 --clobber
+        run: |
+          gh release upload "v$V" dido.apk dido.apk.sha256 --clobber
+          # From now on releases/latest/download/dido.apk serves this APK.
+          gh release edit "v$V" --latest
