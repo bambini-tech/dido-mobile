@@ -46,6 +46,12 @@ on-call rotation.
   trade modules are extracted from DigitalDon's repository at a pinned
   commit, each with its SHA-256 in `engine.lock`; `npm run check-engine`
   refuses a file that does not match.
+- **Signed releases.** Each release's APK (`dido.apk`) is built by CI from
+  the release's tag and signed with DiDo's release key, its SHA-256 published
+  beside it. In CI the key is an environment secret limited to `main` and
+  read by one job that runs no third-party package; the job that installs
+  dependencies and builds holds no secret at all
+  ([`RELEASING.md`](RELEASING.md)).
 
 ## What is in scope
 
