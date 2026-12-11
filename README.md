@@ -324,8 +324,11 @@ npm run typecheck && npm test
   unpacked, so neither holds anything secret: keyed reads and trading go
   through DiDo's backend.
 - **Every transaction is read before you sign.** DiDo's trade code checks
-  what a transaction does before your wallet sees it. [`SECURITY.md`](SECURITY.md)
+  what a transaction does before your wallet sees it, and the app checks
+  what the wallet hands back before anything is sent. [`SECURITY.md`](SECURITY.md)
   has the details and how to report a vulnerability privately.
+- **Few permissions.** The network and vibration only: no storage, no
+  overlay, no location, contacts or camera.
 - **CI** runs on every pull request with a read-only token and no secrets: a
   secret scan, a locked install without install scripts, a dependency audit,
   the typecheck and the tests.

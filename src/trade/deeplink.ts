@@ -13,10 +13,12 @@
  * Each wallet is a Wallet Standard wallet, as on DiDo's page: DiDo's wallet
  * layer (wallet.js, extracted unchanged) finds it, and DiDo's transaction
  * check (verify.js) reads every transaction before the wallet is asked.
- * The answer is checked again here before it is used: a signed transaction
- * must carry exactly the message that was sent, signed by the connected
- * key, and a message signature must verify against that key. A wallet that
- * changed anything is refused, and nothing is sent.
+ * The answer is checked again before it is used (./signed.ts): a signed
+ * transaction must carry exactly the message that was checked, signed by
+ * the connected key (the one exception: nothing but the wallet's own guards
+ * added, Phantom's Lighthouse assertions, as DiDo's own test decides), and
+ * a message signature must verify against that key. Anything else is
+ * refused, and nothing is sent.
  *
  * The channel to the wallet is encrypted as the wallets require (NaCl box:
  * x25519 key exchange, a fresh 24-byte nonce for every message), with a
@@ -28,6 +30,7 @@ import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import { AppState, Linking } from 'react-native';
 import { getRandomValues } from 'expo-crypto';
+import { checkSignature, checkSignedTx, txParts } from './signed';
 
 /* NaCl's randomness: the phone's own secure generator, never Math.random. */
 nacl.setPRNG((x: Uint8Array, n: number) => { x.set(getRandomValues(new Uint8Array(n))); });
@@ -131,29 +134,6 @@ async function ask(spec: Spec, method: string, params: Record<string, string>): 
   return answer;
 }
 
-/* ---- a Solana transaction's parts, read without a Solana library ---- */
-function shortvec(b: Uint8Array, at: number): [number, number] {
-  let len = 0, size = 0;
-  for (;;) {
-    if (at + size >= b.length) throw err('Not a transaction');
-    const x = b[at + size];
-    len |= (x & 0x7f) << (7 * size);
-    size++;
-    if (!(x & 0x80)) break;
-    if (size > 3) throw err('Not a transaction');
-  }
-  return [len, size];
-}
-function parts(tx: Uint8Array) {
-  const [n, size] = shortvec(tx, 0);
-  const start = size + n * 64;
-  if (n < 1 || start >= tx.length) throw err('Not a transaction');
-  const sigs: Uint8Array[] = [];
-  for (let i = 0; i < n; i++) sigs.push(tx.subarray(size + i * 64, size + (i + 1) * 64));
-  return { sigs, message: tx.subarray(start) };
-}
-const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
-
 export function createDeeplinkWallet(spec: Spec) {
   let accounts: StdAccount[] = [];
   let link: { secret: Uint8Array; pub: Uint8Array; shared: Uint8Array; session: string } | null = null;
@@ -229,13 +209,10 @@ export function createDeeplinkWallet(spec: Spec) {
           if (chain && chain !== CHAIN) throw err('Mainnet only');
           if (!(transaction instanceof Uint8Array) || !transaction.length) throw err('No transaction to sign');
           const me = mine(account);
-          const sent = parts(transaction);
+          txParts(transaction);   // a transaction, before the wallet is asked
           const d = open(await ask(spec, 'signTransaction', seal({ transaction: bs58.encode(transaction), session: link!.session })));
-          const signed = bs58.decode(String(d && d.transaction || ''));
-          const got = parts(signed);
-          /* exactly what was checked, signed by this account's key */
-          if (!same(got.message, sent.message) || got.sigs.length !== sent.sigs.length) throw err(`${spec.name} changed the transaction. Nothing was sent.`);
-          if (!got.sigs.some(s => nacl.sign.detached.verify(got.message, s, me.publicKey))) throw err(`${spec.name} did not sign with the connected account. Nothing was sent.`);
+          /* exactly what was checked (or only the wallet's guards added), signed by this account's key (./signed.ts) */
+          const signed = checkSignedTx(transaction, bs58.decode(String(d && d.transaction || '')), me.publicKey, me.address, spec.name);
           return [{ signedTransaction: signed }];
         },
       }),
@@ -246,8 +223,7 @@ export function createDeeplinkWallet(spec: Spec) {
           const { account, message } = inputs[0];
           const me = mine(account);
           const d = open(await ask(spec, 'signMessage', seal({ message: bs58.encode(message), session: link!.session, display: 'utf8' })));
-          const sig = bs58.decode(String(d && d.signature || ''));
-          if (sig.length !== 64 || !nacl.sign.detached.verify(message, sig, me.publicKey)) throw err(`${spec.name} returned a signature that does not match the connected account`);
+          const sig = checkSignature(message, bs58.decode(String(d && d.signature || '')), me.publicKey, spec.name);
           return [{ signedMessage: message, signature: sig }];
         },
       }),

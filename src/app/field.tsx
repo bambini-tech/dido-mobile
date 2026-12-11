@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { readBoard } from '../data/board';
 import { Garden } from '../ui/Garden';
-import { buildNodes, emptyNote, fieldCounts, openToken, Peek, setFieldData, tapFeel, useFieldData, type PeekAt } from '../ui/field';
+import { buildNodes, emptyNote, fieldCounts, goBack, openToken, Peek, setFieldData, tapFeel, useFieldData, type PeekAt } from '../ui/field';
 import { Glass, Pill } from '../ui/glass';
 import { FullButton, WIN } from '../ui/Window';
 import { Failed as FailedScreen, Safe } from '../ui/Safe';
@@ -56,7 +56,7 @@ export default function Field() {
       <View style={[s.bar, { top: insets.top + WIN.inset }]}>
         <Text style={s.meta} numberOfLines={1}>{fieldCounts(d.board, d.rows)}</Text>
       </View>
-      <FullButton open top={insets.top + WIN.inset} onPress={() => router.back()} />
+      <FullButton open top={insets.top + WIN.inset} onPress={goBack} />
       {empty && (
         <View pointerEvents="none" style={[s.emptyWrap, { top: insets.top + 54 }]}>
           <Glass solid radius={16} style={s.emptyBox}>

@@ -14,7 +14,7 @@ import { ActivityIndicator, BackHandler, Modal, Pressable, ScrollView, Share, St
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { DD, type Frame } from '../../../engine';
@@ -38,7 +38,8 @@ import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
 import { DataByCoinGecko } from '../../../ui/partners';
 import { cgTokenInfo, type CgInfo } from '../../../data/cginfo';
-import { setTokenOnScreen, tradesChain } from '../../../trade';
+import { leaveTokenOnScreen, setTokenOnScreen, tradesChain } from '../../../trade';
+import { goBack } from '../../../ui/field';
 import { useTrade } from '../../../trade/useTrade';
 
 const TFS = Object.keys(TIMEFRAMES) as Timeframe[];
@@ -136,6 +137,13 @@ function useSettled() {
 
 /* A link to a token on a chain the app has switched off (data/config.ts OFF_CHAINS): said plainly, not as a failure. */
 const OFF_MSG = 'Its holders cannot be mapped well enough there yet, so DiDo Mobile leaves its tokens out for now.';
+/* A token is named by its address: an EVM contract or a Solana mint, nothing else reaches the market reads. */
+const TOKEN_RE = /^(?:0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const NOT_TOKEN_MSG = 'That is not a token address DiDo can read.';
+/* A price or market cap of 0 from the pair is "not known" (a new pool without
+   a market cap or FDV): a dash, never "$0" or "$NaN". */
+const priceOr = (v: any) => (+v > 0 ? DD.fmtPrice(+v) : '–');
+const largeOr = (v: any) => (+v > 0 ? DD.fmtLarge(+v) : '–');
 
 export default function TokenScreen() {
   const { chain, address } = useLocalSearchParams<{ chain: string; address: string }>();
@@ -162,6 +170,7 @@ export default function TokenScreen() {
       now('finding the pool');
       // BNB Chain is off in the app (data/config.ts): a link to one of its tokens says so
       if (!chainOn(String(chain))) { setErr(OFF_MSG); return; }
+      if (!TOKEN_RE.test(String(address || '').trim())) { setErr(NOT_TOKEN_MSG); return; }
       let pair = heldPair(String(chain), String(address));
       if (!pair) {
         const found = await findPinned(String(chain).toLowerCase(), String(address));
@@ -212,8 +221,17 @@ export default function TokenScreen() {
 
   /* Trading: DiDo's trade code reads the token on screen through its HOST. */
   const trade = useTrade();
-  useEffect(() => { setTokenOnScreen(read); }, [read, trade]);
-  useEffect(() => () => setTokenOnScreen(null), []);
+  /* The token on screen is this screen's while it is in front: a token opened
+     over it takes its place, and back here this one is the token again, so
+     Buy and Sell still work after a visit to another token (0.18.1). */
+  const navigation = useNavigation();
+  const readRef = useRef(read);
+  readRef.current = read;
+  useEffect(() => { if ((navigation as any).isFocused?.() !== false) setTokenOnScreen(read); }, [read, trade]);
+  useFocusEffect(useCallback(() => {
+    setTokenOnScreen(readRef.current);
+    return () => leaveTokenOnScreen(readRef.current);
+  }, []));
   const canTrade = !!(trade && trade.enabled() && read && read.res && tradesChain(String(read.pair.chainId)));
   const openTrade = (side: 'buy' | 'sell') => {
     if (!trade) return;
@@ -229,12 +247,17 @@ export default function TokenScreen() {
     if (tf === '4h') return read.df4;
     return extra[tf] ?? null;
   }, [read, tf, extra]);
+  /* a timeframe whose candles did not come (an outage, a rate limit) is not
+     kept as "no candles": it says so, and a tap asks again */
+  const [tfFail, setTfFail] = useState<Timeframe | null>(null);
+  const [tfTry, setTfTry] = useState(0);
   useEffect(() => {
     if (!read || tf === '1h' || tf === '4h' || tf in extra) return;
     let alive = true;
-    fetchChartOhlcv(read.pair, tf).then(f => { if (alive) setExtra(x => ({ ...x, [tf]: f })); }).catch(() => { if (alive) setExtra(x => ({ ...x, [tf]: null })); });
+    setTfFail(null);
+    fetchChartOhlcv(read.pair, tf).then(f => { if (alive) setExtra(x => ({ ...x, [tf]: f })); }).catch(() => { if (alive) setTfFail(tf); });
     return () => { alive = false; };
-  }, [read, tf]);
+  }, [read, tf, tfTry]);
 
   const res = read?.res;
   const info = head?.info;
@@ -345,7 +368,12 @@ export default function TokenScreen() {
   const tfPills = TFS.map(t => <Pill key={t} small label={t} on={t === tf} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTf(t); }} />);
   const chartWait = (
     <View style={st.chartWait}>
-      {read && !(tf in extra) && tf !== '1h' && tf !== '4h' ? <ActivityIndicator color={theme.ink} /> :
+      {read && tfFail === tf && !(tf in extra) ? (
+        <View style={{ alignItems: 'center', gap: 10 }}>
+          <Text style={[st.note, { color: theme.faint }]}>The chart data did not answer just now.</Text>
+          <Pill small label="Try again" onPress={() => { Haptics.selectionAsync().catch(() => {}); setTfTry(n => n + 1); }} />
+        </View>
+      ) : read && !(tf in extra) && tf !== '1h' && tf !== '4h' ? <ActivityIndicator color={theme.ink} /> :
         read ? <Text style={[st.note, { color: theme.faint }]}>{read.note || 'No candles for this timeframe.'}</Text> :
           <View style={{ alignItems: 'center', gap: 10 }}><ActivityIndicator color={theme.ink} /><Text style={[st.loadingText, { color: theme.mute, fontFamily: theme.mono }]}>{step.toUpperCase()}…</Text></View>}
     </View>
@@ -369,8 +397,8 @@ export default function TokenScreen() {
           <Glass solid style={st.errBox} radius={20}>
             <Text style={[st.errTitle, { color: theme.ink }]}>{err === OFF_MSG ? 'BNB Chain is not in DiDo Mobile yet.' : 'This token did not load.'}</Text>
             <Text style={[st.err, { color: theme.mute, fontFamily: theme.mono }]} selectable>{err}</Text>
-            {err === OFF_MSG
-              ? <Pill small label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+            {err === OFF_MSG || err === NOT_TOKEN_MSG
+              ? <Pill small label="Back" onPress={goBack} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
               : <Pill small label="Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />}
           </Glass>
         )}
@@ -380,7 +408,7 @@ export default function TokenScreen() {
       </Animated.View>
 
       <View style={[st.bar, { marginTop: insets.top + 6 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={st.iconBtn}>
+        <Pressable onPress={goBack} hitSlop={12} style={st.iconBtn} accessibilityRole="button" accessibilityLabel="Back">
           <Text style={[st.icon, { color: theme.ink }]}>‹</Text>
         </Pressable>
         {info ? (
@@ -392,15 +420,15 @@ export default function TokenScreen() {
                 <ChainTag chain={info.chain} theme={theme} />
               </View>
               <Text style={[st.barSub, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>
-                {DD.fmtPrice(info.price_usd)} · MC {DD.fmtLarge(info.market_cap || info.fdv)}
+                {priceOr(info.price_usd)} · MC {largeOr(info.market_cap || info.fdv)}
               </Text>
             </View>
           </View>
         ) : <View style={st.title} />}
-        <Pressable onPress={share} hitSlop={10} style={st.iconBtn} disabled={!info}>
+        <Pressable onPress={share} hitSlop={10} style={st.iconBtn} disabled={!info} accessibilityRole="button" accessibilityLabel="Share the token">
           <Text style={[st.iconSm, { color: theme.mute }]}>⇪</Text>
         </Pressable>
-        <Pressable onPress={star} hitSlop={10} style={st.iconBtn} disabled={!info}>
+        <Pressable onPress={star} hitSlop={10} style={st.iconBtn} disabled={!info} accessibilityRole="button" accessibilityLabel={watched ? 'Stop watching' : 'Watch the token'}>
           <Text style={[st.icon, { color: watched ? theme.ink : theme.mute }]}>{watched ? '★' : '☆'}</Text>
         </Pressable>
       </View>
@@ -412,10 +440,10 @@ export default function TokenScreen() {
               {/* the peek: the price and the market cap over Buy and Sell; DiDo's verdict is on the Plan page */}
               <View onLayout={e => setPeekH(Math.ceil(e.nativeEvent.layout.height))} style={st.peek}>
                 <View style={st.pxRow}>
-                  <Text style={[st.pxBig, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{DD.fmtPrice(info.price_usd)}</Text>
+                  <Text style={[st.pxBig, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1} adjustsFontSizeToFit>{priceOr(info.price_usd)}</Text>
                   <Change pct={info.price_change_24h} theme={theme} size={13} />
                   <View style={{ flex: 1 }} />
-                  <Text style={[st.pxMc, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>MC {DD.fmtLarge(info.market_cap || info.fdv)}</Text>
+                  <Text style={[st.pxMc, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>MC {largeOr(info.market_cap || info.fdv)}</Text>
                 </View>
                 {canTrade ? (
                   <View style={st.tradeRow}>
@@ -426,6 +454,8 @@ export default function TokenScreen() {
                       <Text style={[st.tradeTxt, { color: theme.ink }]}>Sell</Text>
                     </Pressable>
                   </View>
+                ) : read?.retry ? (
+                  <Pill small label="Chart did not load · Try again" onPress={load} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
                 ) : null}
               </View>
               {/* the pages' tabs: tap one, or swipe the pages under them */}
@@ -457,6 +487,7 @@ export default function TokenScreen() {
                     ) : frame ? null : chartWait}
                   </View>
                   {read?.note && <Text style={[st.note, { color: theme.mute, fontFamily: theme.mono }]}>{read.note}</Text>}
+                  {read?.retry && <Pill small label="Read the chart again" onPress={load} style={{ alignSelf: 'center', marginTop: 8 }} />}
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[st.hint, { color: theme.faint, fontFamily: theme.mono }]}>HOLD FOR CROSSHAIR</Text>
                   <DataByCoinGecko what="candles and prices" style={{ alignSelf: 'center', marginTop: 6 }} />
                 </View>
@@ -486,7 +517,12 @@ export default function TokenScreen() {
                   <Safe name="The trade plan"><Plans res={res} info={info} theme={theme} /></Safe>
                   <Safe name="The score"><ScoreCard res={res} theme={theme} /></Safe>
                 </>
-              ) : <Text style={[st.empty, { color: theme.mute }]}>{read ? (read.note || 'No plan without a score.') : 'Reading the chart…'}</Text>}
+              ) : (
+                <View>
+                  <Text style={[st.empty, { color: theme.mute }]}>{read ? (read.note || 'No plan without a score.') : 'Reading the chart…'}</Text>
+                  {read?.retry && <Pill small label="Read the chart again" onPress={load} style={{ alignSelf: 'center' }} />}
+                </View>
+              )}
             </ScrollView>
           </Animated.ScrollView>
         </Sheet>
@@ -503,7 +539,7 @@ export default function TokenScreen() {
               <View style={{ flexShrink: 1, minWidth: 0 }}>
                 <Text style={[st.fullSym, { color: theme.ink }]} numberOfLines={1}>${info.symbol}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[st.fullPx, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{DD.fmtPrice(info.price_usd)}</Text>
+                  <Text style={[st.fullPx, { color: theme.ink, fontFamily: theme.mono }]} numberOfLines={1}>{priceOr(info.price_usd)}</Text>
                   <Change pct={info.price_change_24h} theme={theme} size={11} />
                 </View>
               </View>
@@ -671,7 +707,7 @@ function HoldersPage({ holders, mcap, theme, onScan, onShow, onReveal }: {
       </View>
       {!!d.quality_note && <Text style={[st.quality, { color: theme.mute }]}>{String(d.quality_note).replace(/ -- /g, ': ')}</Text>}
       <Text style={[st.cap, { color: theme.mute, fontFamily: theme.mono, marginTop: 18 }]}>
-        {`TOP ${owners.length} WALLETS · EVERY ONE ON THE MAP${holders.full ? '' : ' · GROUPS ON THEIR WAY'}`}
+        {`TOP ${owners.length} WALLETS · EVERY ONE ON THE MAP${holders.full ? '' : holders.state === 'failed' ? ' · GROUPS NOT TRACED THIS TIME' : ' · GROUPS ON THEIR WAY'}`}
       </Text>
       {owners.map((o: any, i: number) => {
         const g = groups.has(o.address) ? groups.get(o.address)! : -1;
@@ -836,7 +872,7 @@ function Plans({ res, info, theme }: { res: any; info: any; theme: Theme }) {
 function Stats({ info, res, theme }: { info: any; res: any; theme: Theme }) {
   const total = (info.buys_24h || 0) + (info.sells_24h || 0);
   const cells: [string, string][] = [
-    ['mcap', DD.fmtLarge(info.market_cap || info.fdv)],
+    ['mcap', largeOr(info.market_cap || info.fdv)],
     // "$58.0K USDC · $128K pool": the real liquidity in the tile, the whole pool under it
     (() => { const parts = String(DD.fmtLiquidity(info) || '—').split(' · ');
       return parts.length > 1 ? [`liquidity\n${parts[1].replace(/\s*pool$/, '')} pool`, parts[0]] : ['liquidity', parts[0]]; })() as [string, string],

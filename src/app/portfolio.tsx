@@ -12,7 +12,7 @@ import { addWallet, bookState, forget, loadBook, readBook, useBook } from '../st
 import { useTrade, useWallet } from '../trade/useTrade';
 import { IS_SEEKER, WALLET_WORDS } from '../state/device';
 import { WalletChooser } from '../ui/WalletChooser';
-import { tapFeel } from '../ui/field';
+import { goBack, tapFeel } from '../ui/field';
 import { Book, short } from '../ui/WalletBook';
 import { Glass, Label, Pill } from '../ui/glass';
 import { Failed as FailedScreen } from '../ui/Safe';
@@ -47,7 +47,7 @@ export default function Portfolio() {
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Water />
       <View style={[st.bar, { paddingTop: insets.top + 8 }]}>
-        <Pill small label="Close" onPress={() => { tapFeel(); router.back(); }} />
+        <Pill small label="Close" onPress={() => { tapFeel(); goBack(); }} />
         <Text style={st.title}>PORTFOLIO</Text>
         <View style={{ flex: 1 }} />
         {has && <Pill small label={b.busy ? 'Reading…' : '↻ Read'} disabled={b.busy} onPress={() => { tapFeel(); readBook(true); }} />}

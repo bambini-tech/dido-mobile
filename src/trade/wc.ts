@@ -55,6 +55,10 @@ export const EVM_APPS: readonly EvmApp[] = Object.freeze([
 export const evmUuid = (app: EvmApp) => `dido-wc-${app.id}`;
 
 const ASKING = new Set(['personal_sign', 'eth_sendTransaction', 'eth_signTypedData_v4']);
+
+/* A peer wallet's own link back, as it announces it: an app scheme only. */
+const NOT_A_WALLET = /^(?:dido|intent|file|content|javascript|data|blob|about|http|https|tel|sms|smsto|mailto|market|geo|ftp|ws|wss|android-app|chrome|vnd\.[a-z0-9.+-]*):/i;
+const walletScheme = (link: string) => /^[a-z][a-z0-9+.-]*:\S*$/i.test(link) && link.length <= 512 && !NOT_A_WALLET.test(link);
 const METHODS = ['eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4'];
 const EVENTS = ['accountsChanged', 'chainChanged'];
 const PAIR_MS = 5 * 60 * 1000;      // a person reading their wallet's screen
@@ -173,12 +177,15 @@ export function createWcWallets(cfg: WcConfig, meta: { name: string; description
     return attempt;
   }
 
-  /** Bring the wallet app up for a signature it is being asked for. */
+  /** Bring the wallet app up for a signature it is being asked for. A wallet
+      the app does not list names its own link back: only an app's own scheme
+      or an https link is opened, never this app's, an intent, a file, a
+      phone number or a web page in the clear. */
   function bringUp(s: Shared, app: EvmApp) {
     const peer = s.up.session && s.up.session.peer && s.up.session.peer.metadata;
     const native = app.open || (peer && peer.redirect && typeof peer.redirect.native === 'string' ? peer.redirect.native : null);
     const universal = peer && peer.redirect && typeof peer.redirect.universal === 'string' ? peer.redirect.universal : null;
-    const link = native && /^[a-z][a-z0-9+.-]*:/i.test(native) ? native : universal && /^https:\/\//.test(universal) ? universal : null;
+    const link = native && walletScheme(native) ? native : universal && /^https:\/\/[^\s]+$/i.test(universal) ? universal : null;
     if (link) Linking.openURL(link).catch(() => {});
   }
 

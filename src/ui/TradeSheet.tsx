@@ -350,7 +350,7 @@ export function TradeSheet({ trade, theme }: { trade: Trade; theme: Theme }) {
                 ))}
               </View>
               <Text style={[st_.tok, { color: ink, fontFamily: theme.mono }]} numberOfLines={1}>${t.symbol} · {st.chain ? st.chain.name : ''}</Text>
-              <Pressable hitSlop={12} disabled={busy && st.stage !== 'landing'} onPress={() => trade.flow.close()}>
+              <Pressable hitSlop={12} disabled={busy && st.stage !== 'landing'} onPress={() => trade.flow.close()} accessibilityRole="button" accessibilityLabel="Close the trade">
                 <Text style={[st_.x, { color: inkA(theme, busy ? 0.3 : 0.55) }]}>×</Text>
               </Pressable>
             </View>

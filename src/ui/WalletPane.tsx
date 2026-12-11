@@ -22,9 +22,9 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { EVM_RE, SOL_RE, readWallet, type Scan } from '../state/book';
-import { tapFeel } from './field';
+import { openToken, tapFeel } from './field';
 import { Glass, Label, Pill } from './glass';
-import { Book, Holding, PL, usd } from './WalletBook';
+import { Book, Holding, HoldingOpen, PL, usd } from './WalletBook';
 import { DataByCoinGecko } from './partners';
 import { cgCovers, cgTrades, tokKey, type CgPnl, type CgTrade } from '../data/cgwallet';
 import { DD } from '../engine';
@@ -186,17 +186,19 @@ function InToken({ w, pnl, holds }: { w: WalletAsk; pnl: CgPnl | null; holds: bo
 
 const SPRING = { damping: 28, stiffness: 240, mass: 0.9 };
 
-/** The wallet as a sheet over whatever opened it. `w` null: closed. */
-export function WalletSheet({ w, onClose }: { w: WalletAsk | null; onClose: () => void }) {
+/** The wallet as a sheet over whatever opened it. `w` null: closed.
+ *  `onLeave`: what closes before a holding's token opens (the sheet, and a
+ *  full-screen map under it); the sheet alone by default. */
+export function WalletSheet({ w, onClose, onLeave }: { w: WalletAsk | null; onClose: () => void; onLeave?: () => void }) {
   const closer = useRef<(() => void) | null>(null);   // the open sheet's close, for Android's back
   return (
     <Modal visible={!!w} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => closer.current?.()}>
-      {w ? <SheetBody w={w} onClose={onClose} closer={closer} /> : null}
+      {w ? <SheetBody w={w} onClose={onClose} onLeave={onLeave} closer={closer} /> : null}
     </Modal>
   );
 }
 
-function SheetBody({ w, onClose, closer: c }: { w: WalletAsk; onClose: () => void; closer: { current: (() => void) | null } }) {
+function SheetBody({ w, onClose, onLeave, closer: c }: { w: WalletAsk; onClose: () => void; onLeave?: () => void; closer: { current: (() => void) | null } }) {
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
   const H = Math.max(320, winH - insets.top - 10);
@@ -244,9 +246,12 @@ function SheetBody({ w, onClose, closer: c }: { w: WalletAsk; onClose: () => voi
           </View>
         </GestureDetector>
         <CloseButton top={WIN.inset + 6} onPress={close} />
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, paddingTop: 4, paddingBottom: insets.bottom + 40 + 40, gap: 14 }}>
-          <WalletBody w={w} {...r} />
-        </ScrollView>
+        {/* a holding's token opens in front: the sheet (and what it sits on) closes first, never left over the new page */}
+        <HoldingOpen.Provider value={(chain, address) => { (onLeave || onClose)(); openToken(chain, address); }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, paddingTop: 4, paddingBottom: insets.bottom + 40 + 40, gap: 14 }}>
+            <WalletBody w={w} {...r} />
+          </ScrollView>
+        </HoldingOpen.Provider>
       </Animated.View>
     </GestureHandlerRootView>
   );

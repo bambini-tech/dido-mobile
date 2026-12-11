@@ -4,26 +4,33 @@
 import React from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
-import { tapFeel } from '../../ui/field';
+import { useLocalSearchParams } from 'expo-router';
+import { goBack, tapFeel } from '../../ui/field';
 import { Pill } from '../../ui/glass';
 import { Failed as FailedScreen } from '../../ui/Safe';
 import { WalletBody, WalletHead, useWalletRead, type WalletAsk } from '../../ui/WalletPane';
 import { Water } from '../../ui/Water';
 import { theme } from '../../ui/theme';
+import { SUPPORTED } from '../../data/config';
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
+/* A link names the wallet, and may name the token and chain it came from: a
+   token only as an address, a chain the app reads, a ticker only as a ticker
+   (the head prints it), so a link cannot put words of its own on screen. */
+const TOKEN_RE = /^(?:0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const tickerOf = (v: string) => v.replace(/^\$+/, '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 16);
 
 export default function Wallet() {
   const insets = useSafeAreaInsets();
   const p = useLocalSearchParams<{ address: string; chain?: string; token?: string; sym?: string }>();
-  const w: WalletAsk = { address: one(p.address).trim(), chain: one(p.chain), token: one(p.token), sym: one(p.sym) };
+  const token = one(p.token).trim(), chain = one(p.chain).trim().toLowerCase();
+  const w: WalletAsk = { address: one(p.address).trim(), chain: SUPPORTED.has(chain) ? chain : '', token: TOKEN_RE.test(token) ? token : '', sym: tickerOf(one(p.sym)) };
   const r = useWalletRead(w);
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <Water />
       <View style={[st.bar, { paddingTop: insets.top + 8 }]}>
-        <Pill small label="‹ Back" onPress={() => { tapFeel(); router.back(); }} />
+        <Pill small label="‹ Back" onPress={() => { tapFeel(); goBack(); }} />
         <Text style={st.title}>WALLET</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 40, gap: 14 }}
