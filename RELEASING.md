@@ -25,7 +25,10 @@ downloads the newest one:
    - **apk** holds no secret. It checks those files against `engine.lock`
      again, installs with `npm ci --ignore-scripts`, runs the tests, and
      builds the APK from the release's tag (`expo prebuild`, Gradle
-     `assembleRelease`, arm64-v8a).
+     `assembleRelease`, arm64-v8a). When a download fails during the build
+     (a plugin or library server answering late), Gradle tries again by
+     itself, up to three times, a minute and then two apart; a compile error
+     fails at once.
    - **sign** holds the release key and runs nothing from npm or Gradle. It
      takes exactly the APK the build made (its SHA-256 is handed over and
      checked), signs it (`scripts/sign-apk.sh`: it must be DiDo at that
