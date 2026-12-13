@@ -1,7 +1,7 @@
 {
-  "commit": "1636a56626447e24dcca4820a0c3f81300c211f8",
+  "commit": "f3d4f78cac9a7ce5264c99d525ab1e80c3602963",
   "engine_version": "1.32.0",
-  "dido_version": "0.108.0",
+  "dido_version": "0.109.1",
   "engine": {
     "sha256": "488076af5e453b51e518dab9a02514eb95f927be74af103d3c2aa343d8f1944f"
   },
@@ -9,7 +9,7 @@
     "sha256": "a3c31adff0bf0764b225592447ab2836594f8cf0e197647de34125c11d1125c5"
   },
   "trade": {
-    "sha256": "0f219591d988538dd5dd528464cb3cd6c88e549d52e5e2faf1e1b7888fd7e407"
+    "sha256": "18260910a30ff7c96cc154c0d26894454c854644818a48f61657409996f57f9f"
   },
   "logo": {
     "sha256": "9c4d1822b2c5d1a90d9116a3a4967495123506113d35572675b94770b413e58f"
