@@ -54,8 +54,9 @@ away:
   Solana token, and the token arrives in your Solana wallet.
 - **Sell into the chain you want.** Sell a token and get paid out on another
   network, in the coin you choose.
-- **Two wallets, one portfolio.** Connect a Solana wallet (the Seeker's Seed
-  Vault, Phantom, Solflare or any Mobile Wallet Adapter wallet) and an EVM
+- **Two wallets, one portfolio.** Connect a Solana wallet (on a Seeker, one
+  tap with **Connect with Seeker**; Phantom, Solflare or any Mobile Wallet
+  Adapter wallet on any phone) and an EVM
   wallet (MetaMask, Trust Wallet, Rainbow, Coinbase Wallet, OKX Wallet or any
   WalletConnect wallet) at the same time. Both join one portfolio, and either
   can pay for a trade on any supported chain.
@@ -130,7 +131,11 @@ checked before your wallet sees it.
 
 - **Buy and Sell sit under the price** on every token page. The trade sheet
   opens over the page: pick your wallet app, approve there, come straight
-  back. On the Seeker, the Seed Vault signs.
+  back. On a Seeker, **Connect with Seeker** (Solana Mobile's Seeker
+  Connect) goes straight to the phone's own wallet; after the first
+  approval, one tap reconnects with no prompt. Every other phone gets its
+  best route: Phantom and Solflare by their app links, any other wallet over
+  Mobile Wallet Adapter, EVM wallets over WalletConnect.
 - **Pay with anything, on any chain** (see above). Amounts in dollars or in
   the coin, 25 / 50 / 100% of a holding, slippage automatic or your own.
 - **Portfolio**: your connected wallets, or any EVM or Solana address you
@@ -235,8 +240,9 @@ development key: if one is on the phone, uninstall it first.
    **Open wallet** for that holder's portfolio and profit (CoinGecko).
 3. **Tap the sheet's handle or drag it up.** Chart, Holders, Safety, Pool and
    Plan, swiped sideways.
-4. **Connect and sign.** Tap **Buy**, pick your wallet app (the Seed Vault or
-   any Mobile Wallet Adapter wallet on the Seeker, or Phantom or Solflare),
+4. **Connect and sign.** Tap **Buy**, pick your wallet (**Connect with
+   Seeker** on a Seeker; Phantom, Solflare or any Mobile Wallet Adapter
+   wallet on any phone),
    approve the sign-in there and come back. Enter an amount, check the route
    and sign. For a cross-chain buy, connect an EVM wallet too, open an
    Ethereum or Base token and pay from your Solana wallet.
@@ -249,7 +255,7 @@ development key: if one is on the phone, uninstall it first.
 | --- | --- |
 | A native app made for the phone | Native Android (React Native, drawn on the GPU with Skia): one-thumb sheets, haptics, gestures on the chart, map and field, signing in the phone's own wallet apps |
 | CoinGecko data at its core | Candles, Discover, token info, safety answers and every wallet scan (table above), on an Analyst key that never leaves the backend |
-| Meaningful Solana use through Mobile Wallet Adapter | The Seed Vault and any MWA wallet sign the sign-in and every Solana trade; SOL and USDC pay for tokens on the EVM chains |
+| Meaningful Solana use through Mobile Wallet Adapter | Seeker Connect (over MWA) on a Seeker, any MWA wallet elsewhere: they sign the sign-in and every Solana trade; SOL and USDC pay for tokens on the EVM chains |
 | Judges install the APK and run connect and sign | The tour above |
 | dApp Store readiness, SKR, Seeker Genesis Token (bonus) | Planned before the deadline, listed under [Still to come](#still-to-come), not claimed until built |
 
@@ -264,7 +270,7 @@ the token page (the holder map as its ground; the sheet with chart, holders,
 safety, pool and plan), any holder's wallet from the map, the portfolio
 across both wallets, the trade sheet with cross-chain trading, your
 position and the trade history with its export, the wallet
-connections (Seed Vault and Mobile Wallet Adapter, Phantom and Solflare app
+connections (Seeker Connect on a Seeker, Mobile Wallet Adapter, Phantom and Solflare app
 links, WalletConnect for EVM wallets), CoinGecko as the app's data, haptics
 and DiDo's look drawn on the GPU. [`CHANGELOG.md`](CHANGELOG.md) has every
 build.

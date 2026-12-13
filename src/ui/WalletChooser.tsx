@@ -11,8 +11,13 @@
  *     comes back by itself.
  *   - "Other wallet": Mobile Wallet Adapter (trade/mwa.ts), for any other
  *     Solana wallet app that speaks it.
- * On a Seeker, its Seed Vault (Mobile Wallet Adapter) leads, with Phantom
- * and Solflare under it.
+ * On a Seeker (its own wallet Solana Mobile certified, as Seeker Connect
+ * says: trade/seeker.ts), "Connect with Seeker" leads: one tap, and after
+ * the first approval no wallet prompt at all, also after a restart.
+ * Phantom, Solflare and any other wallet sit under it (decided 2026-12-13:
+ * the seamless Seeker route on a Seeker, the best route on every phone).
+ * A phone that looks like a Seeker but whose wallet did not say so gets its
+ * Seed Vault over plain Mobile Wallet Adapter first, as before.
  *
  * A wallet that is not installed says so on its own button, with a way to
  * the Play Store. */
@@ -23,7 +28,7 @@ import type { Trade } from '../trade';
 import { IS_SEEKER, getWalletApp, isNoWallet } from '../state/device';
 import { theme as T } from './theme';
 
-type Choice = { name: string; pkg: string | null; via: 'link' | 'mwa' };
+type Choice = { name: string; pkg: string | null; via: 'seeker' | 'link' | 'mwa' };
 
 /* Phantom (and Solflare) reach native apps by their app links, which carry
    their Solana account only (docs.phantom.com: "Currently only Solana is
@@ -100,10 +105,15 @@ function SolanaChooser({ trade, onConnected, onError }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const list: Choice[] = trade.solanaWallets ? [...trade.solanaWallets] : [{ name: trade.mwaName, pkg: null, via: 'mwa' }];
+  const own = list.find(c => c.via === 'seeker');
   const mwa = list.find(c => c.via === 'mwa');
   const links = list.filter(c => c.via === 'link');
-  const main = IS_SEEKER && mwa ? [mwa] : links;
-  const more = IS_SEEKER && mwa ? links : mwa ? [mwa] : [];
+  /* A Seeker (its wallet certified): Connect with Seeker, the rest under it.
+     A phone that looks like a Seeker but did not say so: its wallet over
+     plain MWA first, as before. Any other phone: Phantom and Solflare by
+     their app links, any other wallet over MWA. */
+  const main = own ? [own] : IS_SEEKER && mwa ? [mwa] : links;
+  const more = own ? [...links, ...(mwa ? [mwa] : [])] : IS_SEEKER && mwa ? links : mwa ? [mwa] : [];
 
   const go = async (c: Choice) => {
     Haptics.selectionAsync().catch(() => {});
@@ -116,24 +126,24 @@ function SolanaChooser({ trade, onConnected, onError }: {
       else if (!e || (e.code !== 'rejected' && e.code !== 4001 && !/cancel|reject/i.test(String(e.message || '')))) onError && onError(String((e && e.message) || 'The wallet did not connect.'));
     } finally { setBusy(null); }
   };
-  const label = (c: Choice) => (c.via === 'mwa' ? (IS_SEEKER ? 'Seed Vault' : 'Other wallet') : c.name);
+  const label = (c: Choice) => (c.via === 'seeker' ? 'Connect with Seeker' : c.via === 'mwa' ? (IS_SEEKER && !own ? 'Seed Vault' : 'Other wallet') : c.name);
 
   return (
     <View style={s.wrap}>
       {main.map(c => (
         <View key={c.name} style={{ gap: 6 }}>
-          <Pressable disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={`Connect ${label(c)}`}
+          <Pressable disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={c.via === 'seeker' ? label(c) : `Connect ${label(c)}`}
             style={({ pressed }) => [s.main, { opacity: busy && busy !== c.name ? 0.4 : pressed ? 0.8 : 1 }]}>
             {busy === c.name ? <ActivityIndicator color={T.contrastInk} /> : <Text style={s.mainTxt}>{label(c).toUpperCase()}</Text>}
           </Pressable>
           {missing === c.name && <Missing c={c} />}
         </View>
       ))}
-      {busy && <Text style={s.note}>Approve in {busy === trade.mwaName ? (IS_SEEKER ? 'Seed Vault' : 'your wallet') : busy}, then you come straight back here.</Text>}
+      {busy && <Text style={s.note}>{busy === own?.name ? 'Approve in your Seeker wallet the first time; after that one tap reconnects.' : `Approve in ${busy === trade.mwaName ? (IS_SEEKER && !own ? 'Seed Vault' : 'your wallet') : busy}, then you come straight back here.`}</Text>}
       {more.length > 0 && (
         <View style={s.moreRow}>
           {more.map(c => (
-            <Pressable key={c.name} disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={`Connect ${label(c)}`}
+            <Pressable key={c.name} disabled={!!busy} onPress={() => go(c)} accessibilityRole="button" accessibilityLabel={c.via === 'seeker' ? label(c) : `Connect ${label(c)}`}
               style={({ pressed }) => [s.more, { opacity: busy && busy !== c.name ? 0.4 : pressed ? 0.75 : 1 }]}>
               {busy === c.name ? <ActivityIndicator color={T.ink} /> : <Text style={s.moreTxt}>{label(c)}</Text>}
             </Pressable>
@@ -141,7 +151,7 @@ function SolanaChooser({ trade, onConnected, onError }: {
         </View>
       )}
       {more.map(c => (missing === c.name ? <Missing key={c.name} c={c} /> : null))}
-      {!IS_SEEKER && mwa && <Text style={s.note}>Other wallet: any Solana wallet app with Mobile Wallet Adapter.</Text>}
+      {(!IS_SEEKER || own) && mwa && <Text style={s.note}>Other wallet: any Solana wallet app with Mobile Wallet Adapter.</Text>}
     </View>
   );
 }

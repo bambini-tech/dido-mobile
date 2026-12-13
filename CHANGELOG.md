@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.20.0] - 2026-12-13
+
+The best wallet connection on every phone, and one tap on a Seeker.
+
+### Added
+- **Connect with Seeker.** On a Solana Seeker, the wallet chooser leads with
+  "Connect with Seeker" (Solana Mobile's Seeker Connect): straight to the
+  phone's own wallet, without the generic chooser. After the first approval,
+  a tap reconnects without another wallet prompt, also after the app was
+  closed; disconnecting forgets it. Nothing connects by itself when the app
+  opens: it is always your tap. Phantom, Solflare and any other wallet stay
+  under it.
+- On every other Android phone the best route stays: Phantom and Solflare
+  by their own app links, any other Solana wallet over Mobile Wallet
+  Adapter, EVM wallets over WalletConnect.
+
+### Changed
+- Whether the phone is a Seeker is now the phone's own answer (Seeker
+  Connect's `walletAvailability`, "certified"), asked once at start without
+  opening anything, and never waited on for more than 1.5 s. A phone that
+  looks like a Seeker by its model name but does not answer keeps its Seed
+  Vault over plain Mobile Wallet Adapter first, as before.
+- Every Seeker signature goes through the same checks as every wallet: the
+  transaction is read by DiDo's check before the wallet is asked, the answer
+  must carry exactly that message signed by the connected key, and the held
+  authorization must still name the connected account.
+- New dependency: `@solana-mobile/seeker-connect-react-native` 0.2.0
+  (pinned), over Mobile Wallet Adapter's Android client library.
+
 ## [0.19.0] - 2026-12-13
 
 Your position and your trade history, as on DiDo on the web.
