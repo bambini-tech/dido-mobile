@@ -256,6 +256,8 @@ const HOST = Object.freeze({
     }
   },
   records() {},
+  // DiDo's usage count of trading steps (dido 0.104+): the app counts nothing, so nothing leaves the phone.
+  track() {},
 });
 
 /* ---- the modules, once ---- */

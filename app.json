@@ -2,13 +2,13 @@
   "expo": {
     "name": "DiDo",
     "slug": "dido-mobile",
-    "version": "0.20.0",
+    "version": "0.20.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "net.digitaldon.dido",
-      "versionCode": 29,
+      "versionCode": 30,
       "adaptiveIcon": {
         "backgroundColor": "#0c0d10",
         "foregroundImage": "./assets/android-icon-foreground.png",

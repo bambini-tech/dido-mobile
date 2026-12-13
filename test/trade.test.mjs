@@ -35,7 +35,7 @@ function host(cfg) {
     toast() {}, config: () => cfg, ready: async () => {}, onChange: (fn) => { fns.add(fn); return () => fns.delete(fn); },
     esc: (s) => String(s), tradeFee: () => null, canOpenWallet: () => false, openWallet: () => false,
     portfolio: () => null, readPortfolio: () => null, openToken: () => false, txUrl: () => null,
-    wallet() {}, traded() {}, records() {},
+    wallet() {}, traded() {}, records() {}, track() {},
   });
 }
 function win() {

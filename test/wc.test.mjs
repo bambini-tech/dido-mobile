@@ -209,7 +209,7 @@ test('DiDo\'s wallet layer finds the wallets and connects one', { skip: HAVE ? f
     token: () => null, engine: () => null, livePrice: () => null, verdict: () => null, rereadIfOld: async () => null,
     chart: Object.freeze({ setEmphasis() {}, setLines() {}, setTrades() {} }), layout: Object.freeze({ addKeepOut() {}, removeKeepOut() {} }), keys: Object.freeze({ register: () => false }),
     toast() {}, config: () => cfg, ready: async () => {}, onChange: () => () => {}, esc: (s) => String(s), tradeFee: () => null, canOpenWallet: () => false, openWallet: () => false,
-    portfolio: () => null, readPortfolio: () => null, openToken: () => false, txUrl: () => null, wallet() {}, traded() {}, records() {},
+    portfolio: () => null, readPortfolio: () => null, openToken: () => false, txUrl: () => null, wallet() {}, traded() {}, records() {}, track() {},
   });
   const T = factory(H, undefined, W, undefined, mem(), mem(), fetch, { host: 'net.digitaldon.dido', origin: 'android://net.digitaldon.dido' }, globalThis.crypto);
   assert.equal(T.HOST_OK, true);
