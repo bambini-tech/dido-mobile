@@ -57,7 +57,8 @@ it, so every session keeps it ready to review:
   only once it is in a build; planned work is labelled as planned.
 - **Installable without building.** Every release carries its APK as
   `dido.apk` (with `dido.apk.sha256`), built and signed by CI, and the README
-  links `releases/latest/download/dido.apk`, which always serves the newest.
+  links `releases/latest/download/dido.apk`, which always serves the newest
+  (a release becomes the latest only once CI has attached its APK).
   A session's own test build is signed with the development key and does not
   install over a release-signed app: for a phone that has the release build,
   point to the release's `dido.apk` instead of sending a file.
@@ -80,8 +81,10 @@ checks), and `CHANGELOG.md`, newest on top, `## [X.Y.Z] - YYYY-MM-DD` with
 handed out. Merging a new version to `main` makes CI tag `vX.Y.Z` and publish
 the release with that section as its notes (`.github/workflows/release.yml`,
 `scripts/release-notes.mjs`); never tag by hand. The same workflow builds the
-APK from the tag, signs it with the release key and attaches it as `dido.apk`
-(`RELEASING.md`, `scripts/sign-apk.sh`). Never attach a hand-built APK once
+APK from the tag, signs it with the release key, attaches it as `dido.apk`
+and only then marks the release the latest, so the README's link never
+points at a release without an APK (`RELEASING.md`, `scripts/sign-apk.sh`).
+Never attach a hand-built APK once
 the release key is set up: it carries another key, and phones refuse to
 update from one to the other.
 
