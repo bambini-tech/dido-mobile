@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.21.1] - 2026-12-13
+
+Solana buys and sales have a second route.
+
+### Changed
+- DiDo's trade modules move to dido 0.109.1 (`engine.lock` at DigitalDon
+  f3d4f78; bambini-tech/DigitalDon#524, #525 and #526, with dido-backend
+  0.48.1). When Jupiter cannot be asked, the backend quotes a Solana buy or
+  sale through Relay. The app's own check before signing now accepts that
+  trade: Relay's solvers paid exactly the stated fees, within the cap, and a
+  sale's output split by Relay's fee taker, to you and a listed solver only.
+- An outage message names the step that failed, instead of "the trading
+  services did not answer".
+
 ## [0.21.0] - 2026-12-13
 
 Sell across Solana and EVM, as on dido.surf.
