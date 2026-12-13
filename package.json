@@ -49,5 +49,8 @@
     "prebuild": "expo prebuild --platform android --clean",
     "test": "node --test test/*.test.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "minimatch": "^11.0.13"
+  }
 }

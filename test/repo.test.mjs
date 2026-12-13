@@ -83,6 +83,9 @@ test('the version agrees everywhere and has its release notes', async () => {
   assert.equal(JSON.parse(read('app.json')).expo.version, v, 'app.json and package.json disagree');
   assert.ok(notesFor(v, read('CHANGELOG.md')), `CHANGELOG.md has no "## [${v}] - YYYY-MM-DD" section`);
   assert.equal(notesFor('9.9.9', '## [9.9.9] - 2026-01-01\n\n### Fixed\n- a\n\n## [9.9.8] - 2025-12-31\n- b\n'), '### Fixed\n- a');
+  // The version is matched literally: a dot is a dot, and pattern characters cannot break or widen the match.
+  assert.equal(notesFor('9.9.9', '## [9x9x9] - 2026-01-01\n- a\n'), null);
+  assert.equal(notesFor('1.0(0+', '## [1.0(0+] - 2026-01-01\n- a\n'), '- a');
 });
 
 test('BNB Chain stays off in the app (decided 2026-12-09)', () => {
