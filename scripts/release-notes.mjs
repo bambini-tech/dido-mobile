@@ -18,7 +18,9 @@ const fail = (m) => { console.error(`release-notes: ${m}`); process.exit(1); };
 
 export function notesFor(version, changelog) {
   const lines = changelog.split('\n');
-  const head = new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}\\s*$`);
+  // Every character that means something in a pattern is escaped, not only the dots.
+  const literal = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const head = new RegExp(`^## \\[${literal}\\] - \\d{4}-\\d{2}-\\d{2}\\s*$`);
   const at = lines.findIndex(l => head.test(l));
   if (at < 0) return null;
   let end = lines.findIndex((l, i) => i > at && /^## \[/.test(l));
