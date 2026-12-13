@@ -41,6 +41,7 @@ export default function Layout() {
           <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
           <Stack.Screen name="field" options={{ animation: 'fade' }} />
           <Stack.Screen name="portfolio" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="history" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="wallet/[address]" options={{ animation: 'slide_from_right' }} />
         </Stack>
         {toast && (

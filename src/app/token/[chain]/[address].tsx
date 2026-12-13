@@ -36,6 +36,7 @@ import { CandleChart, type Zone } from '../../../ui/Chart';
 import { Change, ChainTag, TokenLogo } from '../../../ui/bits';
 import { type Theme, inkA, useTheme, theme as THEME } from '../../../ui/theme';
 import { TradeSheet } from '../../../ui/TradeSheet';
+import { PositionLine, PositionSheet } from '../../../ui/PositionSheet';
 import { DataByCoinGecko } from '../../../ui/partners';
 import { cgTokenInfo, type CgInfo } from '../../../data/cginfo';
 import { leaveTokenOnScreen, setTokenOnScreen, tradesChain } from '../../../trade';
@@ -233,6 +234,8 @@ export default function TokenScreen() {
     return () => leaveTokenOnScreen(readRef.current);
   }, []));
   const canTrade = !!(trade && trade.enabled() && read && read.res && tradesChain(String(read.pair.chainId)));
+  /* the position card (DiDo's, over Buy and Sell while the wallet holds the token) */
+  const [posOpen, setPosOpen] = useState(false);
   const openTrade = (side: 'buy' | 'sell') => {
     if (!trade) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -445,6 +448,7 @@ export default function TokenScreen() {
                   <View style={{ flex: 1 }} />
                   <Text style={[st.pxMc, { color: theme.mute, fontFamily: theme.mono }]} numberOfLines={1}>MC {largeOr(info.market_cap || info.fdv)}</Text>
                 </View>
+                {canTrade && trade && <PositionLine trade={trade} theme={theme} onOpen={() => setPosOpen(true)} />}
                 {canTrade ? (
                   <View style={st.tradeRow}>
                     <Pressable onPress={() => openTrade('buy')} style={({ pressed }) => [st.trade, { backgroundColor: theme.contrastBg, opacity: pressed ? 0.85 : 1 }]}>
@@ -560,6 +564,7 @@ export default function TokenScreen() {
         </Modal>
       )}
       {trade && <Safe name="Trading"><TradeSheet trade={trade} theme={theme} /></Safe>}
+      {trade && canTrade && <Safe name="Your position"><PositionSheet trade={trade} theme={theme} open={posOpen} onClose={() => setPosOpen(false)} /></Safe>}
       <WalletSheet w={listWal} onClose={() => setListWal(null)} />
     </View>
   );

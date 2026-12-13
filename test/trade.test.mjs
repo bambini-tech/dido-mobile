@@ -103,3 +103,49 @@ t('connect, then the sheet asks the backend for a quote', async () => {
   }
   assert.ok(calls.some((c) => c.url.startsWith('https://backend.test/')), 'the backend was asked');
 });
+
+/* The trade history and the position card (0.19.0): DiDo's history.js and
+   position.js run here unchanged; the app only draws them. */
+const ID = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+const row = (o) => Object.assign({
+  id: ID(1), at: '2026-12-01T10:00:00Z', side: 'buy', status: 'filled', usd: '25.00', fee_usd: '0.25', fee_bps: 100, price_usd: '0.00002',
+  token: { chain: 'solana', address: SOL_TOKEN, symbol: 'BONK', decimals: 5, base: '125000000', amount: '1250' },
+  counter: { chain: 'solana', address: 'native', symbol: 'SOL', decimals: 9, base: '100000000', amount: '0.1' },
+  cross_chain: false, providers: ['jupiter'], txs: [{ chain: 'solana', ref: '5'.repeat(88), status: 'confirmed' }],
+}, o);
+
+t('the history reads a page field by field: a row that does not read is left out and counted', () => {
+  const { T } = load(features, fetch);
+  const rows = T.HISTORY.rows({ trades: [row({}), row({ id: 'not-a-uuid' }), row({ id: ID(2), side: 'sell', usd: '10' })], next: ID(2) });
+  assert.equal(rows.length, 2);
+  assert.equal(rows.dropped, 1);
+  assert.equal(T.HISTORY.next({ next: ID(2) }), ID(2));
+  const tot = T.HISTORY.totals(rows);
+  assert.deepEqual([tot.done, tot.buys, tot.sells, tot.bought, tot.sold], [2, 1, 1, 25, 10]);
+});
+
+t('the export: CSV cells are quoted and never a formula; JSON carries the wallet and every trade', () => {
+  const { T } = load(features, fetch);
+  const rows = T.HISTORY.rows({ trades: [row({ token: { chain: 'solana', address: SOL_TOKEN, symbol: null, decimals: 5, base: '1', amount: '1' } })] });
+  const ctx = { symbol: () => '=HYPERLINK("x")', chainName: (k) => k, txUrl: () => null };
+  const csv = T.HISTORY.csv(rows, ctx);
+  assert.ok(csv.startsWith('﻿"date_utc"'));
+  assert.match(csv, /"'=HYPERLINK\(""x""\)"/);
+  const j = JSON.parse(T.HISTORY.json(rows, ctx, 'WALLET', Date.parse('2026-12-02T00:00:00Z'), 0));
+  assert.equal(j.wallet, 'WALLET');
+  assert.equal(j.trades.length, 1);
+  assert.equal(j.trades[0].paid.symbol, 'SOL');
+});
+
+t('the position card: PnL against DiDo\'s own average entry, "entry unknown" without records', () => {
+  const { T } = load(features, fetch);
+  const answer = { decimals: 5, wallet_base: '200000000', records: { held_base: '200000000', avg_entry_usd: '0.01', realised_usd: '1.5', fees_usd: '0.2', cost_usd: '20', fills: [] } };
+  const v = T.positionView(answer, 0.02, null, 'st', T.JOURNAL, Date.now());
+  assert.equal(v.holds, true);
+  assert.equal(v.source, 'dido');
+  assert.ok(Math.abs(v.value - 40) < 1e-9);
+  assert.ok(Math.abs(v.pnl.usd - 20) < 1e-9 && Math.abs(v.pnl.pct - 1) < 1e-9);
+  const bare = T.positionView({ decimals: 5, wallet_base: '200000000', records: null }, 0.00002, null, 'st', T.JOURNAL, Date.now());
+  assert.equal(bare.pnl, null);
+  assert.equal(bare.source, null);
+});

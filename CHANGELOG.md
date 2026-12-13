@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.19.0] - 2026-12-13
+
+Your position and your trade history, as on DiDo on the web.
+
+### Added
+- **Your position on every token you hold.** While a connected wallet holds
+  the token on screen, a line over Buy and Sell shows what it is worth and
+  its profit or loss. Tap it for the position card: value, PnL in dollars and
+  percent, how long it is held, where the entry sat on DiDo's plan, and, once
+  the wallet signs in (a message, never a transaction), DiDo's own records:
+  average entry, unrealised, realised and total PnL, fees paid, cost basis
+  and every fill. Tokens bought elsewhere take an entry price of your own,
+  marked as yours. Sell 25%, 50% or all, or buy more, from the card. DiDo
+  never invents a PnL: without records or an entry of your own it says
+  "entry unknown". After a fill the position is read again on its own.
+- **Trade history with export.** Every buy and sell a wallet made in DiDo,
+  newest first: what was bought or sold, what paid for it and on which
+  network, the price, DiDo's fee, the route, cross-chain or not, and a link
+  to each transaction. Totals on top (trades, volume, bought, sold, fees).
+  Export as CSV (Excel, Numbers, Google Sheets) or JSON through Android's
+  share sheet: Drive, mail, Files. Private to the wallet's own sign-in. With
+  both a Solana and an EVM wallet connected, switch between their histories.
+  It opens from the position card and from the portfolio.
+
+### Changed
+- The wallet a trade and a position read is the one matching the token on
+  screen (Solana for a Solana token, EVM for an EVM one), as on DiDo's page,
+  so the position shows with both wallets connected.
+- DiDo's `history.js` joins the trade modules extracted from DigitalDon at the
+  same pinned commit; only the trade bundle's hash in `engine.lock` changed.
+  Two Expo modules join for the export: `expo-file-system` and `expo-sharing`.
+
 ## [0.18.1] - 2026-12-10
 
 A security and robustness pass before the hackathon submission.

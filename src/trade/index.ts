@@ -260,7 +260,16 @@ const HOST = Object.freeze({
 /* ---- the modules, once ---- */
 export type Trade = {
   API: any; WALLET: any; VERIFY: any; JOURNAL: any; SETTINGS: any; TERMS: any;
+  /** DiDo's trade history (history.js): the rows checked field by field, the totals, the CSV and JSON files */
+  HISTORY: any;
   flow: any; position: any; enabled: () => boolean; mwaName: string;
+  /** The position card's figures for the token on screen (DiDo's positionView at the live price), or null */
+  positionView: () => any;
+  /** The network a chain key names, as DiDo pins it (name, vm), or null */
+  chainOf: (key: string) => any;
+  /** The token on screen (chain, address, symbol) and its live price, as the trade code reads them */
+  token: () => { chain: string; address: string; symbol: string } | null;
+  livePrice: () => number | null;
   /** Phantom and Solflare by their own app links (any Android phone), then Mobile Wallet Adapter */
   solanaWallets: readonly { name: string; pkg: string | null; via: 'link' | 'mwa' }[];
   /** EVM wallet apps over WalletConnect (empty while DiDo's WalletConnect is off) */
@@ -314,6 +323,8 @@ export function startTrade(): Promise<Trade | null> {
     // The chart's lines are the order's (flow) and the entry's (position), drawn together, as on DiDo.
     const lines = { order: [] as Line[], entry: [] as Line[] };
     const flowHost = Object.freeze(Object.assign({}, HOST, {
+      // A fill: the position is read again now and twice more while the chain catches up (DiDo's sheet does the same).
+      traded: (t: any) => { HOST.traded(t); if (position) position.readAfterFill(); },
       chart: Object.freeze({ setEmphasis: HOST.chart.setEmphasis, setTrades: HOST.chart.setTrades, setLines: (l: any) => { lines.order = Array.isArray(l) ? l : []; HOST.chart.setLines(lines.entry.concat(lines.order)); } }),
     }));
     let position: any = null;
@@ -322,7 +333,21 @@ export function startTrade(): Promise<Trade | null> {
     position = T.createPosition({ host: HOST, api: T.API, wallet: T.WALLET, verify: T.VERIFY, journal: T.JOURNAL, origin: LOCATION });
     const enabled = () => !!(config && config.backend && config.enabled);
     let told: string | null = null;
+    const pinned = (key: string) => {
+      const c = config, info = c && Array.isArray(c.chain_info) ? c.chain_info.find((x: any) => x && x.key === key) : null;
+      return info ? T.VERIFY.pinChain(info) : null;
+    };
+    /* The wallet the token on screen trades with is the active one, when it is
+       connected (DiDo's sheet.js followToken): its position is the one read.
+       With no token, the EVM one, as on DiDo's home. */
+    const followToken = () => {
+      const t = HOST.token();
+      if (!t) { T.WALLET.use('evm'); return; }
+      const ch = pinned(t.chain);
+      if (ch) T.WALLET.use(ch.vm === 'svm' ? 'solana' : 'evm');
+    };
     T.WALLET.onChange(() => {
+      followToken();
       flow.walletChanged();
       position.changed();
       const e = T.WALLET.of('evm'), so = T.WALLET.of('solana');
@@ -334,6 +359,7 @@ export function startTrade(): Promise<Trade | null> {
       const st = flow.state, t = HOST.token();
       // A new token closes a sheet that was for another one (never mid-signature).
       if (st.token && (!t || t.address !== st.token.address || t.chain !== st.token.chain)) flow.close();
+      followToken();
       if (enabled()) position.changed();
     });
     const [featuresOk, wcOk] = await Promise.all([readFeatures(), wcReady]);
@@ -352,7 +378,10 @@ export function startTrade(): Promise<Trade | null> {
     });
     resolveReady();
     if (enabled()) position.read();
-    return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, flow, position, enabled, mwaName: MWA_NAME,
+    return Object.freeze({ API: T.API, WALLET: T.WALLET, VERIFY: T.VERIFY, JOURNAL: T.JOURNAL, SETTINGS: T.SETTINGS, TERMS: T.TERMS, HISTORY: T.HISTORY, flow, position, enabled, mwaName: MWA_NAME,
+      positionView: () => position.view(HOST.livePrice(), HOST.engine(), flow.state && flow.state.horizon === 'lt' ? 'lt' : 'st'),
+      chainOf: pinned,
+      token: HOST.token, livePrice: HOST.livePrice,
       solanaWallets: Object.freeze([...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]),
       evmWallets: () => (wc ? EVM_APPS.map(a => ({ name: a.name, pkg: a.pkg, uuid: evmUuid(a) })) : []),
       disconnect: (kind: 'evm' | 'solana') => { T.WALLET.disconnect(kind); if (kind === 'evm' && wc) wc.end(); },
