@@ -22,6 +22,7 @@ import { analyzePair, type Read } from '../data/pipeline';
 import { toggleWatch, isWatched } from '../state/watch';
 import { APP_ID, LOCATION, WINDOW, STORAGE, SESSION, CRYPTO, appFetch, loadStorage, setBackend } from './runtime';
 import { createMwaWallet, MWA_NAME } from './mwa';
+import { createSeekerWallet, seekerAvailability, SEEKER_NAME } from './seeker';
 import { setGuardCheck } from './signed';
 import { createDeeplinkWallet, DEEPLINK_WALLETS } from './deeplink';
 import { createWcWallets, wcConfigOf, EVM_APPS, evmUuid, type WcConfig } from './wc';
@@ -271,7 +272,9 @@ export type Trade = {
   token: () => { chain: string; address: string; symbol: string } | null;
   livePrice: () => number | null;
   /** Phantom and Solflare by their own app links (any Android phone), then Mobile Wallet Adapter */
-  solanaWallets: readonly { name: string; pkg: string | null; via: 'link' | 'mwa' }[];
+  solanaWallets: readonly { name: string; pkg: string | null; via: 'seeker' | 'link' | 'mwa' }[];
+  /** This phone's own wallet is Solana Mobile certified (a Seeker): Seeker Connect leads */
+  seeker: boolean;
   /** EVM wallet apps over WalletConnect (empty while DiDo's WalletConnect is off) */
   evmWallets: () => readonly { name: string; pkg: string | null; uuid: string }[];
   /** Disconnect a wallet of one kind (ends a WalletConnect session on the wallet's side too) */
@@ -288,9 +291,14 @@ export function startTrade(): Promise<Trade | null> {
     setBackend(BACKEND);
     const mwa = createMwaWallet();
     const linked = DEEPLINK_WALLETS.map(createDeeplinkWallet);
+    /* On a Solana Mobile certified phone (a Seeker), Seeker Connect: its own
+       wallet, one tap (./seeker.ts). Asked without launching anything, and
+       never waited on for long: no answer reads as "not a Seeker". */
+    const seeker = (await Promise.race([seekerAvailability(), new Promise<'none'>(r => setTimeout(() => r('none'), 1500))])) === 'certified';
+    const own = seeker ? [createSeekerWallet()] : [];
     // wallet.js announces itself ready on load; the phone's wallets answer.
     WINDOW.addEventListener('wallet-standard:app-ready', (ev: any) => {
-      for (const w of [...linked, mwa]) { try { ev.detail.register(w); } catch { /* none */ } }
+      for (const w of [...own, ...linked, mwa]) { try { ev.detail.register(w); } catch { /* none */ } }
     });
     /* EVM wallets: announced once DiDo's config names the WalletConnect
        project (wallet.js hears an announcement at any time). */
@@ -382,7 +390,8 @@ export function startTrade(): Promise<Trade | null> {
       positionView: () => position.view(HOST.livePrice(), HOST.engine(), flow.state && flow.state.horizon === 'lt' ? 'lt' : 'st'),
       chainOf: pinned,
       token: HOST.token, livePrice: HOST.livePrice,
-      solanaWallets: Object.freeze([...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]),
+      solanaWallets: Object.freeze([...(seeker ? [{ name: SEEKER_NAME, pkg: null, via: 'seeker' as const }] : []), ...DEEPLINK_WALLETS.map(w => ({ name: w.name, pkg: w.pkg, via: 'link' as const })), { name: MWA_NAME, pkg: null, via: 'mwa' as const }]),
+      seeker,
       evmWallets: () => (wc ? EVM_APPS.map(a => ({ name: a.name, pkg: a.pkg, uuid: evmUuid(a) })) : []),
       disconnect: (kind: 'evm' | 'solana') => { T.WALLET.disconnect(kind); if (kind === 'evm' && wc) wc.end(); },
       txUrl: HOST.txUrl, toast: HOST.toast, config: () => config });

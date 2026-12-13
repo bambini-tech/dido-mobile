@@ -180,8 +180,10 @@ phone, not only on the Solana Seeker.
   (`src/trade/deeplink.ts`), the way they support native apps on every
   phone. Mobile Wallet Adapter (`src/trade/mwa.ts`) is the way to the
   Seeker's Seed Vault and to any other wallet that speaks it.
-- One chooser everywhere (`src/ui/WalletChooser.tsx`): on a Seeker, Seed
-  Vault leads; elsewhere Phantom and Solflare lead and "Other wallet" is
+- One chooser everywhere (`src/ui/WalletChooser.tsx`): on a Seeker (its
+  wallet answers `certified` to Seeker Connect), "Connect with Seeker"
+  (`src/trade/seeker.ts`) leads, Phantom, Solflare and "Other wallet" under
+  it (2026-12-13); elsewhere Phantom and Solflare lead and "Other wallet" is
   Mobile Wallet Adapter.
 - Each is a Wallet Standard wallet that DiDo's `wallet.js` finds unchanged,
   so `verify.js` reads every transaction before any wallet is asked.

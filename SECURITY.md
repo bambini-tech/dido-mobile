@@ -21,8 +21,9 @@ on-call rotation.
   trade quotes) goes through DiDo's backend, which keeps its keys server-side
   and caps what they spend.
 - **Your wallet signs, the app never holds a key.** Trades go to your wallet
-  app: through Solana Mobile Wallet Adapter (Seed Vault on a Seeker, or any
-  wallet that speaks it), or to Phantom and Solflare through their own
+  app: on a Seeker through Seeker Connect (Solana Mobile's SDK over Mobile
+  Wallet Adapter, to the phone's own wallet), through Mobile Wallet Adapter
+  (any wallet that speaks it), or to Phantom and Solflare through their own
   encrypted app links (NaCl box, a new key pair for every connection, kept
   in memory only). Before the wallet is asked, DiDo's transaction check
   (`verify.js`, the same module DiDo runs on the web) reads the transaction
@@ -33,6 +34,14 @@ on-call rotation.
   nothing else (Phantom adds Lighthouse assertions to what it signs), as
   DiDo's own check decides; DiDo's backend checks it again and simulates it
   before sending. A sign-in signature must verify against the connected key.
+- **On a Seeker, the wallet's authorization is kept on the phone** by Seeker
+  Connect (its own storage), so a later "Connect with Seeker" needs no new
+  prompt. It is the wallet's permission to be asked, never a key: every
+  signature is still the wallet's own prompt, the account it names is
+  checked before each one, nothing connects without a tap, and disconnecting
+  forgets it. Mobile Wallet Adapter's and the app links' sessions live in
+  memory for one run of the app; WalletConnect keeps its pairing in its own
+  storage on the phone, as it does in a browser.
 - **Few permissions.** The app asks Android for the network and vibration
   only: no storage, no drawing over other apps, no location, contacts or
   camera.

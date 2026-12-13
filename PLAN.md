@@ -77,8 +77,11 @@ wallet** (each feature one `transact()` session with the wallet app) and
 WalletConnect's provider as an EIP-6963 wallet, so the extracted trade code
 runs unchanged.
 
-- **Solana**: Mobile Wallet Adapter (Seed Vault on the Seeker, any MWA wallet
-  elsewhere). The judged connect and sign flow.
+- **Solana**: on a Seeker, Seeker Connect (`src/trade/seeker.ts`, Solana
+  Mobile's SDK over MWA): "Connect with Seeker" goes to the phone's own
+  wallet, and its kept authorization makes a later tap prompt-free. On any
+  phone, Phantom and Solflare by their app links and any other wallet over
+  plain MWA. The judged connect and sign flow.
 - **EVM**: WalletConnect to any EVM wallet app on the phone (0.14.0,
   `src/trade/wc.ts`): WalletConnect's UniversalProvider without its web
   modal, paired by each wallet app's own link (MetaMask, Trust Wallet,
@@ -145,6 +148,11 @@ This repository is the submission to the hackathon's CoinGecko application
   from the app. The EVM wallet chooser says so and names the wallets that
   work; opening DiDo inside Phantom's browser instead was considered and
   not taken.
+- 2026-12-13: Seamless on every phone (owner): on a Seeker, Seeker Connect
+  leads (one tap; its authorization is kept on the phone by the SDK, so a
+  later tap needs no prompt, but nothing connects without a tap); on other
+  phones, the best route for each wallet. The Seeker is told by the phone's
+  own answer (`walletAvailability() === 'certified'`), not its model name.
 
 ## Open
 
