@@ -72,6 +72,18 @@ t('the HOST contract holds and the wallet is found', () => {
   assert.deepEqual(T.WALLET.list().solana.map((w) => w.name), ['Mobile Wallet']);
 });
 
+t('a sale pays out across Solana and EVM only with the backend\'s word and the other wallet beside (DiDo\'s flow, extracted unchanged)', async () => {
+  const RH = { key: 'robinhood', name: 'Robinhood Chain', vm: 'evm', evm_chain_id: 4663, wallet_add: { chainName: 'Robinhood Chain' }, native: { symbol: 'ETH', decimals: 18 }, cash: { symbol: 'USDG', address: '0x5fc5360d0400a0fd4f2af552add042d716f1d168', decimals: 6 }, wrapped: { symbol: 'WETH', address: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', decimals: 18 }, dexscreener: 'robinhood', slippage: { auto_base_bps: 100, auto_cap_bps: 300, max_bps: 2000 } };
+  const cfg = { ...features, chains: ['solana', 'robinhood'], chain_info: [...features.chain_info, RH], hop_sell_from_solana: true };
+  const { H, T } = load(cfg, fetch);
+  assert.equal(typeof T.createFlow({ host: H, api: T.API, wallet: T.WALLET, verify: T.VERIFY }).payouts, 'function');
+  const flow = T.createFlow({ host: H, api: T.API, wallet: T.WALLET, verify: T.VERIFY });
+  await T.WALLET.connectSolana('Mobile Wallet');
+  flow.open('sell');
+  assert.deepEqual(flow.payouts(), [], 'no EVM wallet beside: nothing is offered to be paid to');
+  flow.close();
+});
+
 t('a HOST missing a member switches trading off', () => {
   const H = host(features);
   const partial = Object.freeze(Object.fromEntries(Object.entries(H).filter(([k]) => k !== 'records')));
