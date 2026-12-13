@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.21.0] - 2026-12-13
+
+Sell across Solana and EVM, as on dido.surf.
+
+### Added
+- **A sale can pay out on the other kind of network.** Sell a token on an
+  EVM network and get USDC in your Solana wallet, or sell a Solana token and
+  get the EVM network's dollar stable in your EVM wallet, in one step. The
+  payout network is chosen in the sheet's "you get" picker, and it is offered
+  only with both wallets connected.
+- **The wallet that is paid signs in first.** The quote names it, and the
+  app checks the quote pays exactly that wallet before anything is signed.
+  The sheet's note names the wallet (short address), and says that a payout
+  that fails comes back as a dollar stable on the network sold on.
+
+### Changed
+- DiDo's trade modules move to dido 0.108.0 (`engine.lock` at DigitalDon
+  1636a56, bambini-tech/DigitalDon#523, with dido-backend 0.47.0).
+
 ## [0.20.1] - 2026-12-13
 
 Cross-chain buys paid on Solana fit and hold, as on dido.surf.

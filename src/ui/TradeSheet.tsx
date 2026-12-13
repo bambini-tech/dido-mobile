@@ -606,7 +606,7 @@ function Steps({ trade, st, theme }: { trade: Trade; st: any; theme: Theme }) {
         </View>
       ))}
       {from && !ok && <Text style={[st_.note, { color: theme.mute }]}>If the fill does not happen, your deposit comes back on {from.name} on its own.</Text>}
-      {to && !ok && <Text style={[st_.note, { color: theme.mute }]}>If the payout does not happen, the proceeds come back on {name} in {st.chain.cash.symbol}.</Text>}
+      {to && !ok && <Text style={[st_.note, { color: theme.mute }]}>If the payout does not happen, the proceeds come back on {name} in {st.chain.vm === 'svm' ? 'a dollar stable (USDC or USDG)' : st.chain.cash.symbol}.</Text>}
     </View>
   );
 }
@@ -631,7 +631,13 @@ function Details({ trade, st, theme, open, setOpen, slipText, setSlipText, leg, 
       : `One deposit on ${from.name}; the $${t.symbol} arrives on ${st.chain.name} ${where}, or the deposit is refunded on ${from.name}.`);
   }
   const to = trade.flow.toChain();
-  if (leg && st.side === 'sell' && leg.kind === 'hop' && to) notes.push(`Your $${t.symbol} is sold on ${st.chain.name}; the ${to.cash.symbol} is paid out on ${to.name} to the same address. If the payout fails, you get ${st.chain.cash.symbol} back on ${st.chain.name}, not the $${t.symbol}.`);
+  if (leg && st.side === 'sell' && leg.kind === 'hop' && to) {
+    // Across Solana and EVM the payout goes to the other kind of wallet connected beside, named (sheet.js).
+    const across = to.vm !== st.chain.vm;
+    const paid = across ? `to your ${to.vm === 'svm' ? 'Solana' : 'EVM'} wallet${st.quote && st.quote.recipient ? ` ${short(String(st.quote.recipient))}` : ''}` : 'to the same address';
+    const back = st.chain.vm === 'svm' ? 'a dollar stable (USDC or USDG)' : st.chain.cash.symbol;
+    notes.push(`Your $${t.symbol} is sold on ${st.chain.name}; the ${to.cash.symbol} is paid out on ${to.name} ${paid}. If the payout fails, you get ${back} back on ${st.chain.name}, not the $${t.symbol}.`);
+  }
   const rt = leg && st.side === 'buy' && st.quote ? S.roundTrip(st.quote, st.quote.totals ? st.quote.totals.fee_bps : 0) : null;
   if (rt && rt.flag) notes.push('Selling right back returns less than you pay: this token keeps a lot on every trade (its own tax, a pool fee or a thin pool).');
   const mev = S.mev(st.chain);
