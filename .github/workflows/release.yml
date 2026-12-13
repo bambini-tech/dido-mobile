@@ -216,7 +216,21 @@ jobs:
           cd android
           # Three workers, as every APK built by hand: with four, the native
           # compilers ran a 16 GB machine out of memory in a rehearsal.
-          ./gradlew assembleRelease --no-daemon --max-workers=3 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx6g
+          # Up to three tries, but only when a download failed (the first
+          # signed build lost a Gradle plugin to the plugin portal for a
+          # moment, 2026-12-13): a compile error fails at once.
+          net='could not resolve|could not (get|head|download)|connection (reset|refused)|timed out|remote host terminated|status code 5[0-9][0-9]|temporary failure in name resolution|unable to tunnel'
+          for try in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon --max-workers=3 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs=-Xmx6g 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if [ "$try" -lt 3 ] && grep -qiE "$net" "$RUNNER_TEMP/gradle.log"; then
+              echo "::warning title=Build retried::A download failed in try $try; trying again in $((try * 60)) s."
+              sleep $((try * 60))
+              continue
+            fi
+            exit 1
+          done
 
       # The signing job takes exactly this file: it checks the hash handed
       # over here (a job output) against the artifact it downloads.
