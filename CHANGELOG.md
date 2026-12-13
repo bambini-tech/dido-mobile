@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.20.1] - 2026-12-13
+
+Cross-chain buys paid on Solana fit and hold, as on dido.surf.
+
+### Fixed
+- **A Solana token paying for a token on an EVM network through a long swap
+  route goes through** (BioLLM for AUTONOMO on Robinhood Chain was refused
+  as "no way to trade this"). DiDo's trade modules move to dido 0.107.1
+  (`engine.lock` at DigitalDon 3008180): the page's transaction check now
+  reads the accounts Relay loads from its own lookup table at pinned
+  positions, which is what lets a long route fit one Solana transaction.
+- **A cross-chain quote waits up to 25 s** where a service is slow, and the
+  backend asks once more where one did not answer.
+
+### Changed
+- The app's link to DiDo's trade modules gains `track` (DiDo's usage count of
+  trading steps, new in dido 0.104). The app counts nothing: it is a no-op,
+  so nothing leaves the phone.
+
 ## [0.20.0] - 2026-12-13
 
 The best wallet connection on every phone, and one tap on a Seeker.
