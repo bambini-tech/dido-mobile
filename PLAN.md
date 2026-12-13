@@ -26,7 +26,7 @@ DigitalDon's sources do not cover its holders well enough for the holder map.
 | Holder map | `webapp/index.html` HOLDERMAP block | Same, via `shared/holdermap/extract.mjs`, shown in one embedded web view. |
 | Pair resolution and candles | DiDo's pipeline (`dido/src/dido.js`) | Mirrored in `src/data/`, with the DiDo version it mirrors in the file header. GeckoTerminal pair parsing comes from its marked block. |
 | Trading (Jupiter, Relay, checks) | `dido-backend` | Its HTTP API, unchanged where possible. |
-| The trade state machine and the transaction check | `dido/src/trade/flow.js`, `verify.js`, `api.js` (DOM-free, tested in DiDo) | Extracted at build time like the engine and hashed in `engine.lock`. The phone checks a transaction's bytes with the same code as DiDo's page before the wallet is asked to sign; never a hand port. |
+| The trade state machine, the transaction check, the position and the trade history | `dido/src/trade/flow.js`, `verify.js`, `api.js`, `position.js`, `history.js` (DOM-free, tested in DiDo) | Extracted at build time like the engine and hashed in `engine.lock`. The phone checks a transaction's bytes with the same code as DiDo's page before the wallet is asked to sign; never a hand port. |
 | Holder intel, wallet scan | DigitalDon bot API | Its public HTTP API, like any client. Wallet scans read CoinGecko's wallet API first (0.17.0); the bot's scan runs beside it for the chains CoinGecko does not cover (Mantle, Quai, Elysium), the spam flags, dust and NFTs. |
 
 A token scores the same in the app as on the web, the bot and DiDo, because it
@@ -138,6 +138,13 @@ This repository is the submission to the hackathon's CoinGecko application
 - 2026-12-05: App open to everyone; the web beta's holder pass stays on the
   web (owner). The app signs in as a declared native client (dido-backend
   0.38.0, `NATIVE_CLIENTS`).
+- 2026-12-13: Phantom connects its Solana account only (owner). Phantom's
+  app links, the documented way in for a native app, carry Solana alone
+  ("Currently only Solana is supported for deeplinks", docs.phantom.com) and
+  Phantom documents no WalletConnect, so its EVM account cannot be reached
+  from the app. The EVM wallet chooser says so and names the wallets that
+  work; opening DiDo inside Phantom's browser instead was considered and
+  not taken.
 
 ## Open
 

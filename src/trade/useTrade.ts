@@ -15,3 +15,17 @@ export function useWallet() {
 export function useToast() {
   return useSyncExternalStore(toastBus.subscribe, toastBus.get);
 }
+
+/** The position on the token on screen: DiDo's position state (read, sign-in,
+ *  messages) and the card's figures at the live price, drawn again on every
+ *  change of either (null until trading started). */
+export function usePosition(trade: Trade | null) {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!trade) return;
+    const off = trade.position.subscribe(() => bump(n => n + 1));
+    return () => { off(); };
+  }, [trade]);
+  if (!trade) return { state: null as any, view: null as any };
+  return { state: trade.position.state, view: trade.positionView() };
+}

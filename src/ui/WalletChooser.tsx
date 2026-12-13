@@ -25,6 +25,13 @@ import { theme as T } from './theme';
 
 type Choice = { name: string; pkg: string | null; via: 'link' | 'mwa' };
 
+/* Phantom (and Solflare) reach native apps by their app links, which carry
+   their Solana account only (docs.phantom.com: "Currently only Solana is
+   supported for deeplinks"), and Phantom documents no WalletConnect. So the
+   EVM side says so plainly instead of letting a person look for Phantom
+   there (decided 2026-12-13: say it, rather than send them to a browser). */
+const EVM_PHANTOM_NOTE = 'Phantom and Solflare connect their Solana account only. For EVM tokens, connect MetaMask, Trust, Rainbow, Coinbase or OKX here.';
+
 export function WalletChooser(props: {
   trade: Trade;
   /** which kind of wallet: Solana (the default) or EVM */
@@ -79,6 +86,7 @@ function EvmChooser({ trade, onConnected, onError }: {
       </View>
       {more.map(c => (missing === c.name ? <Missing key={c.uuid} c={c} /> : null))}
       <Text style={s.note}>Over WalletConnect: the wallet app opens, you approve there. Other EVM wallet: any WalletConnect wallet on this phone.</Text>
+      <Text style={s.note}>{EVM_PHANTOM_NOTE}</Text>
     </View>
   );
 }

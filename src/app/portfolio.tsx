@@ -62,6 +62,15 @@ export default function Portfolio() {
           {has && !adding && (!b.sol || !b.evm) && <Pill small label="+ Add" onPress={() => { tapFeel(); setAdding(true); }} />}
         </View>
 
+        {/* the trades this phone's wallets made in DiDo: the history and its export */}
+        {!!wallet && trade && trade.enabled() && (
+          <Pressable onPress={() => { tapFeel(); router.push('/history'); }} style={({ pressed }) => [st.link, { opacity: pressed ? 0.75 : 1 }]} accessibilityRole="button">
+            <Text style={st.linkTxt}>Your DiDo trades</Text>
+            <Text style={st.small}>history · export</Text>
+            <Text style={st.chev}>›</Text>
+          </Pressable>
+        )}
+
         {(!has || adding) && (
           <Glass solid radius={22} style={{ padding: 18, gap: 12 }}>
             {!has && <Text style={st.lead}>{IS_SEEKER ? 'See everything your Seeker\'s wallet holds' : 'See everything a wallet holds'}, on every chain at once: what it is worth, your profit or loss against what you paid, and each token one tap from its scan.</Text>}
@@ -130,4 +139,7 @@ const st = StyleSheet.create({
   input: { flex: 1, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, backgroundColor: theme.dot, color: theme.ink, paddingHorizontal: 14, fontFamily: theme.mono, fontSize: 12 },
   bad: { color: theme.ink, fontSize: 12.5 },
   small: { color: theme.mute, fontFamily: theme.mono, fontSize: 10.5, lineHeight: 15 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassLine, backgroundColor: theme.pane, paddingHorizontal: 16 },
+  linkTxt: { color: theme.ink, fontSize: 14, fontWeight: '600', flex: 1 },
+  chev: { color: theme.mute, fontSize: 16 },
 });

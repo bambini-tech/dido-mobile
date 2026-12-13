@@ -136,6 +136,13 @@ checked before your wallet sees it.
 - **Portfolio**: your connected wallets, or any EVM or Solana address you
   follow (read-only). Every chain's holdings, value, 24 h change, open and
   taken profit and loss, each token one tap from its scan.
+- **Your position** on every token you hold, over Buy and Sell: its worth
+  and PnL at a glance; tap for DiDo's records (average entry, unrealised,
+  realised and total PnL, fees, every fill), an entry of your own for tokens
+  bought elsewhere, and Sell 25% / 50% / all.
+- **Trade history**: every buy and sell your wallets made in DiDo, with what
+  paid, where, the fee, the route and each transaction, exported as CSV or
+  JSON for your own books through Android's share sheet.
 
 ## CoinGecko is the star
 
@@ -255,7 +262,8 @@ may be extended if its README says exactly what is new.
 The home (Trending, the field, Discover, Watching, Opened lately), search,
 the token page (the holder map as its ground; the sheet with chart, holders,
 safety, pool and plan), any holder's wallet from the map, the portfolio
-across both wallets, the trade sheet with cross-chain trading, the wallet
+across both wallets, the trade sheet with cross-chain trading, your
+position and the trade history with its export, the wallet
 connections (Seed Vault and Mobile Wallet Adapter, Phantom and Solflare app
 links, WalletConnect for EVM wallets), CoinGecko as the app's data, haptics
 and DiDo's look drawn on the GPU. [`CHANGELOG.md`](CHANGELOG.md) has every
@@ -274,8 +282,9 @@ and two holder-map fixes found while building the app. Each is dated in
   trades, and the checks it runs on every transaction.
 - DiDo's trade code (`dido/src/trade/`: the trade steps, the backend client,
   sign-in and the transaction check). The app extracts it at build time and
-  runs it unchanged; the host it runs in, the wallet connections and the
-  trade sheet are new.
+  runs it unchanged (its position and trade history modules included); the
+  host it runs in, the wallet connections, the trade sheet, the position card
+  and the history screen are new.
 - The holder map and DigitalDon's data API. The app extracts the map at build
   time into a page of its own; the native reads that feed it and the pane
   around it are new.
@@ -291,7 +300,7 @@ from CI once the release key is set up, [`RELEASING.md`](RELEASING.md)).
 ## Architecture
 
 ```
-src/app/     screens (expo-router): home, search, token, wallet, portfolio, field
+src/app/     screens (expo-router): home, search, token, wallet, portfolio, history, field
 src/ui/      the look: glass, water, the field and the chart (Skia), sheets, the trade sheet
 src/data/    reads: CoinGecko (candles, Discover, wallets, token info), DigitalDon's API, the mirrored pipeline
 src/state/   on the phone: the portfolio book, watchlist, opened lately, trusted tokens
