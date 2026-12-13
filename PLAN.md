@@ -138,6 +138,13 @@ This repository is the submission to the hackathon's CoinGecko application
 - 2026-12-05: App open to everyone; the web beta's holder pass stays on the
   web (owner). The app signs in as a declared native client (dido-backend
   0.38.0, `NATIVE_CLIENTS`).
+- 2026-12-13: Phantom connects its Solana account only (owner). Phantom's
+  app links, the documented way in for a native app, carry Solana alone
+  ("Currently only Solana is supported for deeplinks", docs.phantom.com) and
+  Phantom documents no WalletConnect, so its EVM account cannot be reached
+  from the app. The EVM wallet chooser says so and names the wallets that
+  work; opening DiDo inside Phantom's browser instead was considered and
+  not taken.
 
 ## Open
 

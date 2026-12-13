@@ -28,6 +28,11 @@ Your position and your trade history, as on DiDo on the web.
 - The wallet a trade and a position read is the one matching the token on
   screen (Solana for a Solana token, EVM for an EVM one), as on DiDo's page,
   so the position shows with both wallets connected.
+- The EVM wallet chooser says that Phantom and Solflare connect their
+  Solana account only, and names the wallets that connect for EVM tokens
+  (MetaMask, Trust, Rainbow, Coinbase, OKX). Phantom's app links, the way a
+  native app reaches it, carry Solana alone, so its EVM account cannot be
+  reached from the app.
 - DiDo's `history.js` joins the trade modules extracted from DigitalDon at the
   same pinned commit; only the trade bundle's hash in `engine.lock` changed.
   Two Expo modules join for the export: `expo-file-system` and `expo-sharing`.
