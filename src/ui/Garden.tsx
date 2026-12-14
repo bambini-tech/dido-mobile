@@ -185,6 +185,8 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   /* the camera */
   const k = useSharedValue(1), cx = useSharedValue(width / 2), cy = useSharedValue(height / 2);
   const sk = useSharedValue(1), sx = useSharedValue(0), sy = useSharedValue(0);
+  // a second finger took part in this drag (no glide after it); the fingers the last move saw
+  const multi = useSharedValue(false), fingers = useSharedValue(0);
   const rise = useSharedValue(0);
   // the bubbles rise once, when the first read lands; a refresh moves them in place (DiDo: `risen`)
   const risen = useRef(false);
@@ -284,27 +286,53 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     const hw = width / 2 / k.value, hh = height / 2 / k.value;
     cx.value = clamp(cx.value, hw, width - hw); cy.value = clamp(cy.value, hh, height - hh);
   };
+  /* A pinch holds the point between the fingers where it was when they
+     landed, 1:1, the holder map's way (0.21.2). Before: the zoom's way home
+     kept running under a pinch (k was never stopped), a pinch let go glided
+     off with the two fingers' speed, the finger left down jumped by the
+     distance between the fingers' middle and itself, and a pinch held at
+     the edge or a limit kept an anchor the camera could no longer follow. */
+  const anchor = (fx: number, fy: number) => {
+    'worklet';
+    sk.value = k.value; sx.value = (fx - width / 2) / k.value + cx.value; sy.value = (fy - height / 2) / k.value + cy.value;
+  };
   const pinch = Gesture.Pinch()
     .onStart((e) => {
       'worklet';
-      cancelAnimation(cx); cancelAnimation(cy);
-      sk.value = k.value; sx.value = (e.focalX - width / 2) / k.value + cx.value; sy.value = (e.focalY - height / 2) / k.value + cy.value;
+      cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy);
+      multi.value = true;
+      anchor(e.focalX, e.focalY);
       scheduleOnRN(drop);
     })
     .onUpdate((e) => {
       'worklet';
-      const nk = Math.max(1, Math.min(kmax, sk.value * e.scale));
+      const want = sk.value * e.scale, nk = Math.max(1, Math.min(kmax, want));
       k.value = nk;
-      cx.value = sx.value - (e.focalX - width / 2) / nk; cy.value = sy.value - (e.focalY - height / 2) / nk;
+      const wx = sx.value - (e.focalX - width / 2) / nk, wy = sy.value - (e.focalY - height / 2) / nk;
+      cx.value = wx; cy.value = wy;
       clampCam();
+      // at a limit or an edge the pinch starts again from here, so turning back answers at once
+      if (nk !== want || cx.value !== wx || cy.value !== wy) {
+        sk.value = nk / e.scale; sx.value = (e.focalX - width / 2) / nk + cx.value; sy.value = (e.focalY - height / 2) / nk + cy.value;
+      }
     })
     .onEnd(() => { 'worklet'; scheduleOnRN(setZoomed, k.value > 1.01); });
   const pan = Gesture.Pan().minDistance(full ? 2 : 6).enabled(full || zoomed)
-    .onStart(() => { 'worklet'; cancelAnimation(cx); cancelAnimation(cy); scheduleOnRN(drop); })
-    .onChange((e) => { 'worklet'; if (e.numberOfPointers > 1) return; cx.value -= e.changeX / k.value; cy.value -= e.changeY / k.value; clampCam(); })
+    .onBegin(() => { 'worklet'; multi.value = false; fingers.value = 0; })
+    .onStart((e) => { 'worklet'; cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy); fingers.value = e.numberOfPointers; scheduleOnRN(drop); })
+    .onChange((e) => {
+      'worklet';
+      const n = e.numberOfPointers;
+      if (n > 1) multi.value = true;
+      // a finger landing or lifting moves the fingers' middle, not the field: that move is skipped
+      const changed = n !== fingers.value;
+      fingers.value = n;
+      if (n > 1 || changed) return;
+      cx.value -= e.changeX / k.value; cy.value -= e.changeY / k.value; clampCam();
+    })
     .onEnd((e) => {
       'worklet';
-      if (k.value <= 1.001 && !full) return;
+      if ((k.value <= 1.001 && !full) || multi.value) return;
       // the field glides on after the finger lifts, and stops at its edge
       const hw = width / 2 / k.value, hh = height / 2 / k.value;
       cx.value = withDecay({ velocity: -e.velocityX / k.value, deceleration: 0.994, clamp: [hw, Math.max(hw, width - hw)] });
