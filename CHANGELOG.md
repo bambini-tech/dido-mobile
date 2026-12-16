@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.21.2] - 2026-12-14
+
+Pinch-zooming the home field is smooth, like the holder map.
+
+### Fixed
+- **The field stays under your fingers while you pinch.** A pinch now stops the
+  field's way back home if it was still moving. Before, the two pulled at the
+  zoom together.
+- **Letting go of a pinch no longer sends the field gliding** with the two
+  fingers' speed. A one-finger drag still glides on.
+- **Lifting one finger no longer jumps the field** by the distance between the
+  fingers' middle and the finger left down.
+- At the deepest zoom or the field's edge, the pinch starts again from there,
+  so turning back answers at once.
+
 ## [0.21.1] - 2026-12-13
 
 Solana buys and sales have a second route.
