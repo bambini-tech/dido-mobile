@@ -7,7 +7,7 @@
  * water under its raised sheet. */
 import { useCallback, useEffect, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
 /** The beat the slow motion is drawn at (0.21.4, DiDo's own since its
  *  0.83.0): the water's light and the field's drift move a few points a
@@ -18,13 +18,17 @@ import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
  *  rate (120 Hz on many phones) for as long as the screen was open. */
 export const BEAT_MS = 1000 / 30;
 
-export function useLiveClock(active = true, beatMs = BEAT_MS) {
+/** `hold` (above 0): the clock stands still and picks up where it stopped,
+ *  no jump (0.21.5: the field holds its drift while a finger moves it, so a
+ *  pinch's frames carry the camera alone). */
+export function useLiveClock(active = true, beatMs = BEAT_MS, hold?: SharedValue<number>) {
   const clock = useSharedValue(0);
   const last = useSharedValue(-1);
   const time = useSharedValue(0);
   const frame = useFrameCallback((info) => {
     'worklet';
     const now = info.timestamp;
+    if (hold && hold.value > 0) { last.value = now; return; }
     // a paused stretch adds nothing: the clock resumes where it stopped
     if (last.value >= 0) time.value += Math.min(100, now - last.value);
     last.value = now;
