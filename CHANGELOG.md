@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.21.5] - 2026-12-16
+
+The home field keeps its frame rate under a pinch.
+
+### Changed
+- **Zooming and dragging the discovery field stay smooth.** What every pick
+  reads from the zoom (the capsule's size, the word's fade, the drift's calm
+  close up) is now worked out once for the whole field instead of once per
+  pick, so a pinch's frame moves the camera and a handful of values. The
+  field's slow drift holds still while a finger moves it or it glides on, and
+  carries on from where it stopped.
+- **The faint field draws in one batch.** The let-go tokens are pictures of
+  plain circles the GPU draws together at any zoom; before, each frame of a
+  pinch cut a path of hundreds of circles into triangles again. The dashed
+  rings around the picks are cut once instead of on every frame.
+
 ## [0.21.4] - 2026-12-16
 
 The home field moves more smoothly.

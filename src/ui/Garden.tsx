@@ -15,9 +15,9 @@
  * its token's logo inside the glass. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Circle, DashPathEffect, Group, Image as SkImage, Line, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, rect, rrect, useImage, usePathValue, vec, type SkPath } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Group, PaintStyle, Image as SkImage, Line, Path, Picture, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, createPicture, matchFont, rect, rrect, useImage, usePathValue, vec, type SkPicture, type Transforms3d } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Easing, cancelAnimation, useDerivedValue, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Easing, cancelAnimation, useAnimatedReaction, useDerivedValue, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { theme } from './theme';
@@ -157,7 +157,9 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   const kmax = full ? KMAX_FULL : KMAX;
   const fonts = capFonts();
   const sc = clamp(Math.min(width, height) / 640, 0.62, 1.2);
-  const clock = useLiveClock();
+  // the field holds its drift while a finger moves it or it glides on (bits: 1 drag, 2 pinch, 4 glide)
+  const hold = useSharedValue(0);
+  const clock = useLiveClock(true, undefined, hold);
   const shown = useMemo(() => (mode === 'board' ? nodes.filter(n => n.lit) : nodes), [nodes, mode]);
   /* the layout moves only when the set of bubbles does, never when a price
      refresh changes a card's words: a refresh redraws in place */
@@ -205,23 +207,43 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     { translateX: width / 2 }, { translateY: height / 2 }, { scale: k.value }, { translateX: -cx.value }, { translateY: -cy.value },
   ]);
   const opacity = useDerivedValue(() => rise.value);
+  /* 0.21.5: what every pick reads from the zoom is worked out once for the
+     field, not once a pick: the drift's calm close up (it changes only when
+     the zoom crosses 1.5), the capsule's reading size, the word's fade, the
+     rise. A pinch's frame then moves the camera and these few, never a
+     value per pick. */
+  const damp = useSharedValue(1);
+  useAnimatedReaction(() => (k.value > 1.5 ? 0.35 : 1), (c, was) => { if (c !== was) damp.value = c; });
+  const capK = useDerivedValue<Transforms3d>(() => [{ translateY: (24 * sc) / k.value }, { scale: 1 / k.value }]);
+  const wordOn = useDerivedValue(() => clamp((k.value - 1.5) / 0.6, 0, 1) * 0.55);
+  const shownAll = useDerivedValue(() => Math.min(1, rise.value * 1.6));
 
   /* the let-go field drifts, slow and small (DiDo's drift), and holds nearly
      still while you look closely; a thin light-catch on the bigger ones reads
-     as glass too. 0.21.4: the field is FAINT_GROUPS paths built once when it
-     changes, each drifting on its own phase, instead of one path of every
-     bubble rebuilt, filled and stroked on the UI thread each frame (320
-     circles inline, 900 full screen): the drift is the same few points, the
-     frame's work a few transforms. */
-  const faintGroups = useMemo(() => {
-    const out = Array.from({ length: FAINT_GROUPS }, () => ({ body: Skia.PathBuilder.Make(), light: Skia.PathBuilder.Make() }));
-    faint.forEach((p, i) => {
-      const g = out[i % FAINT_GROUPS]!;
-      g.body.addCircle(p.x, p.y, p.r);
-      if (p.r > 3.2) { const r = p.r - 0.5; g.light.addArc({ x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r }, 194.4, 97.2); }
-    });
-    return out.map(g => ({ body: g.body.build(), light: g.light.build() }));
-  }, [faint]);
+     as glass too. 0.21.4 built it once in FAINT_GROUPS paths, each drifting
+     on its own phase. 0.21.5: each group is a picture of plain circles and
+     arcs, which the GPU draws in a batch at any zoom (a path of a hundred
+     circles was cut into triangles again on every frame of a pinch), and
+     the eight drifts are one picture a beat, one value to hand over instead
+     of eight. */
+  const faintPics = useMemo(() => {
+    const groups: Placed[][] = Array.from({ length: FAINT_GROUPS }, () => []);
+    faint.forEach((p, i) => groups[i % FAINT_GROUPS]!.push(p));
+    const ink = Skia.Color(theme.ink);
+    const paint = (a: number, stroke?: number, white?: boolean) => {
+      const q = Skia.Paint(); q.setAntiAlias(true); q.setColor(white ? Skia.Color('#ffffff') : ink); q.setAlphaf(a);
+      if (stroke) { q.setStyle(PaintStyle.Stroke); q.setStrokeWidth(stroke); }
+      return q;
+    };
+    const body = paint(full ? 0.09 : 0.075), edge = paint(0.22, 0.75), light = paint(0.26, 0.9, true);
+    const bounds = rect(-40, -40, width + 80, height + 80);
+    return groups.map(g => createPicture((cv) => {
+      for (const p of g) cv.drawCircle(p.x, p.y, p.r, body);
+      for (const p of g) cv.drawCircle(p.x, p.y, p.r, edge);
+      for (const p of g) if (p.r > 3.2) { const r = p.r - 0.5; cv.drawArc(rect(p.x - r, p.y - r, 2 * r, 2 * r), 194.4, 97.2, false, light); }
+    }, bounds));
+  }, [faint, full, width, height]);
+  const faintPic = useDerivedValue(() => faintFrame(faintPics, clock.value, damp.value, rise.value, width, height), [faintPics, width, height]);
   const namesOpacity = useDerivedValue(() => clamp((k.value - 2.4) / 1.6, 0, 1) * 0.6);
 
   /* the map's guides, in the field (they zoom with it): +25 / +50 / +100 %
@@ -300,6 +322,7 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     sx.value = (mx - width / 2) / k.value + cx.value; sy.value = (my - height / 2) / k.value + cy.value;
   };
   const pinch = Gesture.Pinch()
+    .onBegin(() => { 'worklet'; hold.value |= 2; })
     .onStart(() => {
       'worklet';
       cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy);
@@ -325,9 +348,10 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     })
     .onTouchesUp(() => { 'worklet'; pair.value = ''; })
     .onTouchesDown(() => { 'worklet'; pair.value = ''; })
-    .onFinalize(() => { 'worklet'; pinching.value = false; pair.value = ''; scheduleOnRN(setZoomed, k.value > 1.01); });
+    .onFinalize(() => { 'worklet'; hold.value &= ~2; pinching.value = false; pair.value = ''; scheduleOnRN(setZoomed, k.value > 1.01); });
   const pan = Gesture.Pan().minDistance(full ? 2 : 6).enabled(full || zoomed)
-    .onBegin(() => { 'worklet'; multi.value = false; fingers.value = 0; })
+    .onBegin(() => { 'worklet'; hold.value |= 1; multi.value = false; fingers.value = 0; })
+    .onFinalize(() => { 'worklet'; hold.value &= ~1; })
     .onStart((e) => { 'worklet'; cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy); fingers.value = e.numberOfPointers; scheduleOnRN(drop); })
     .onChange((e) => {
       'worklet';
@@ -344,7 +368,8 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
       if ((k.value <= 1.001 && !full) || multi.value) return;
       // the field glides on after the finger lifts, and stops at its edge
       const hw = width / 2 / k.value, hh = height / 2 / k.value;
-      cx.value = withDecay({ velocity: -e.velocityX / k.value, deceleration: 0.994, clamp: [hw, Math.max(hw, width - hw)] });
+      hold.value |= 4;
+      cx.value = withDecay({ velocity: -e.velocityX / k.value, deceleration: 0.994, clamp: [hw, Math.max(hw, width - hw)] }, () => { 'worklet'; hold.value &= ~4; });
       cy.value = withDecay({ velocity: -e.velocityY / k.value, deceleration: 0.994, clamp: [hh, Math.max(hh, height - hh)] });
     });
   const tap = Gesture.Tap().maxDuration(260).maxDistance(12).onEnd((e, ok) => { 'worklet'; if (ok) scheduleOnRN(tapAt, e.x, e.y); });
@@ -369,7 +394,7 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
               </Group>
             )}
             <Group opacity={opacity}>
-              {faintGroups.map((g, j) => <FaintGroup key={j} j={j} body={g.body} light={g.light} clock={clock} k={k} full={full} />)}
+              <Picture picture={faintPic} />
               {nf && names.length > 0 && (
                 <Group opacity={namesOpacity}>
                   {names.map(m => <SkText key={m.k} x={m.x} y={m.y} text={m.t} font={nf} color={theme.ink} />)}
@@ -382,7 +407,7 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
               })()}
             </Group>
             {lit.slice().sort((a, b) => (a.k === sel ? 1 : 0) - (b.k === sel ? 1 : 0)).map((p) => (
-              <Pick key={p.k} p={p} i={lit.indexOf(p)} s={sc} clock={clock} k={k} rise={rise} hot={sel === p.k} fonts={fonts} />
+              <Pick key={p.k} p={p} i={lit.indexOf(p)} s={sc} clock={clock} damp={damp} capK={capK} wordOn={wordOn} shown={shownAll} rise={rise} hot={sel === p.k} fonts={fonts} />
             ))}
           </Group>
           {guide && fonts && <Axes width={width} top={padTop} bottom={height - padBottom} font={fonts.word} />}
@@ -392,20 +417,24 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   );
 }
 
-/* One phase of the let-go field: its bubbles and their light-catch, built
-   once, drifting together (DiDo's drift: a few points, nearly still close up). */
-function FaintGroup({ j, body, light, clock, k, full }: { j: number; body: SkPath; light: SkPath; clock: SharedValue<number>; k: SharedValue<number>; full: boolean }) {
-  const drift = useDerivedValue(() => {
-    const t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
-    return [{ translateX: Math.sin(t * 0.23 + j * 1.7) * 2.6 * c }, { translateY: Math.cos(t * 0.19 + j * 2.3) * 2.1 * c }];
-  });
-  return (
-    <Group transform={drift}>
-      <Path path={body} color={theme.ink} opacity={full ? 0.09 : 0.075} />
-      <Path path={body} color={theme.ink} style="stroke" strokeWidth={0.75} opacity={0.22} />
-      <Path path={light} color="#ffffff" style="stroke" strokeWidth={0.9} opacity={0.26} />
-    </Group>
-  );
+/* One beat of the let-go field: each group's picture on its own drift
+   (DiDo's drift: a few points, nearly still close up), faded in as the
+   field rises. */
+function faintFrame(pics: SkPicture[], ms: number, c: number, a: number, w: number, h: number) {
+  'worklet';
+  const t = ms / 1000;
+  return createPicture((cv) => {
+    if (a <= 0.001) return;
+    const fading = a < 0.999;
+    if (fading) { const lp = Skia.Paint(); lp.setAlphaf(a); cv.saveLayer(lp); }
+    for (let j = 0; j < pics.length; j++) {
+      cv.save();
+      cv.translate(Math.sin(t * 0.23 + j * 1.7) * 2.6 * c, Math.cos(t * 0.19 + j * 2.3) * 2.1 * c);
+      cv.drawPicture(pics[j]!);
+      cv.restore();
+    }
+    if (fading) cv.restore();
+  }, rect(-40, -40, w + 80, h + 80));
 }
 
 /* A guide's figure: in the field beside its line, kept at reading size at any zoom. */
@@ -473,16 +502,18 @@ function grainPath(n: Placed) {
 }
 
 type PickProps = {
-  p: Placed; i: number; s: number; clock: SharedValue<number>; k: SharedValue<number>; rise: SharedValue<number>; hot: boolean; fonts: Fonts;
+  p: Placed; i: number; s: number; clock: SharedValue<number>; rise: SharedValue<number>; hot: boolean; fonts: Fonts;
+  /** the field's own: the drift's calm, the capsule's size and the word's fade at this zoom, the rise's fade */
+  damp: SharedValue<number>; capK: SharedValue<Transforms3d>; wordOn: SharedValue<number>; shown: SharedValue<number>;
 };
 /* a pick redraws only when something it shows changes: the board's minute
    refresh hands every pick a fresh object, most of them alike */
 const PICK_FIELDS = ['k', 'x', 'y', 'r', 'top10', 'img', 'left', 'state', 'support', 'word', 'symbol', 'up'] as const;
 const samePick = (a: PickProps, b: PickProps) =>
-  a.i === b.i && a.s === b.s && a.hot === b.hot && a.fonts === b.fonts && a.clock === b.clock && a.k === b.k && a.rise === b.rise
+  a.i === b.i && a.s === b.s && a.hot === b.hot && a.fonts === b.fonts && a.clock === b.clock && a.damp === b.damp && a.capK === b.capK && a.wordOn === b.wordOn && a.shown === b.shown && a.rise === b.rise
   && PICK_FIELDS.every(f => a.p[f] === b.p[f]);
 const Pick = React.memo(PickView, samePick);
-function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
+function PickView({ p, i, s, clock, damp, capK, wordOn, shown, rise, hot, fonts }: PickProps) {
   /* drawn round its own centre, placed by `ax`/`ay`: a pick whose hour
      moves it glides to its new place instead of jumping */
   const X = 0, Y = 0, r = p.r, ra = r + 8 * s;
@@ -499,11 +530,10 @@ function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
   const logoClip = useMemo(() => rrect(rect(-lr, -lr, 2 * lr, 2 * lr), lr, lr), [lr]);
   /* the drift and the breath, on the UI thread; a fresh field rises from under its place */
   const drift = useDerivedValue(() => {
-    const t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
+    const t = clock.value / 1000, c = damp.value;
     return [{ translateX: ax.value + Math.sin(t * 0.21 + i * 1.7) * 3.2 * c }, { translateY: ay.value + Math.cos(t * 0.17 + i * 2.3) * 2.6 * c + (1 - rise.value) * 34 }];
   });
   const breath = useDerivedValue(() => [{ scale: 1 + 0.025 * Math.sin(clock.value / 1000 * 0.9 + i * 1.3) }]);
-  const shown = useDerivedValue(() => Math.min(1, rise.value * 1.6));
   /* the ring of light eases to the room left: it draws itself in when the
      field arrives and slides when a new price moves it */
   const want = clamp(p.left == null ? 0 : p.left, 0, 1);
@@ -516,12 +546,15 @@ function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
   });
   const head = useDerivedValue(() => { const a1 = -Math.PI / 2 + lf.value * Math.PI * 2; return vec(X + Math.cos(a1) * ra, Y + Math.sin(a1) * ra); });
   const headOn = useDerivedValue(() => (lf.value > 0.004 ? 1 : 0));
-  /* the capsule stays at reading size whatever the zoom */
-  const capAt = useDerivedValue(() => [{ translateX: X }, { translateY: Y + r + (24 * s) / k.value }, { scale: 1 / k.value }]);
-  const wordOn = useDerivedValue(() => clamp((k.value - 1.5) / 0.6, 0, 1) * 0.55);
 
   const lit = hot ? 1 : 0.92, under = p.state === 'under';
-  const dash = p.support ? [6, 4] : p.state !== 'go' ? [1.5, 3] : null;
+  /* the ring's dashes are cut once, not by a path effect on every frame */
+  const dash = p.support ? 'support' : p.state !== 'go' ? 'wait' : '';
+  const ring = useMemo(() => {
+    const c = Skia.PathBuilder.Make().addCircle(X, Y, ra).build();
+    const d = dash === 'support' ? [6, 4] : dash === 'wait' ? [1.5, 3] : null;
+    return (d && Skia.Path.Dash(c, d[0]!, d[1]!, 0)) || c;
+  }, [ra, dash]);
   const steps = [0, 0.25, 0.5, 0.75, 1];
   const { t1, t2 } = capText(p), cs = capSize(p, fonts);
   return (
@@ -557,9 +590,7 @@ function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
       {/* the ring of light (under its zone the plan needs a reread: no ring) */}
       {!under && (
         <>
-          <Circle cx={X} cy={Y} r={ra} color={I_(hot ? 0.4 : 0.22)} style="stroke" strokeWidth={1}>
-            {dash && <DashPathEffect intervals={dash} />}
-          </Circle>
+          <Path path={ring} color={I_(hot ? 0.4 : 0.22)} style="stroke" strokeWidth={1} />
           <Path path={arc} style="stroke" strokeWidth={1.9} strokeCap="round">
             <SweepGradient c={vec(X, Y)} origin={vec(X, Y)} transform={[{ rotate: -Math.PI / 2 }]}
               colors={steps.map(u => I_(lit * (0.18 + 0.82 * Math.pow(u, 1.4))))} positions={steps.map(u => u * Math.max(want, 0.01))} />
@@ -572,7 +603,7 @@ function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
       )}
       {/* the capsule: the name and the plan's upside */}
       {fonts && (
-        <Group transform={capAt}>
+        <Group transform={[{ translateX: X }, { translateY: Y + r }]}><Group transform={capK}>
           <RoundedRect x={-cs.w / 2} y={-cs.h / 2} width={cs.w} height={cs.h} r={cs.h / 2} color={K_(hot ? 0.62 : 0.48)} />
           <RoundedRect x={-cs.w / 2} y={-cs.h / 2} width={cs.w} height={cs.h} r={cs.h / 2} color={I_(hot ? 0.4 : 0.16)} style="stroke" strokeWidth={0.75} />
           <SkText x={-cs.w / 2 + 11} y={3.8} text={t1} font={fonts.cap} color={I_(hot ? 1 : 0.94)} />
@@ -582,7 +613,7 @@ function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
               <SkText x={-fonts.word.measureText(p.word).width / 2} y={cs.h / 2 + 13} text={p.word} font={fonts.word} color={theme.ink} />
             </Group>
           )}
-        </Group>
+        </Group></Group>
       )}
     </Group>
   );
