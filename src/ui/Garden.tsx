@@ -187,6 +187,8 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   const sk = useSharedValue(1), sx = useSharedValue(0), sy = useSharedValue(0);
   // a second finger took part in this drag (no glide after it); the fingers the last move saw
   const multi = useSharedValue(false), fingers = useSharedValue(0);
+  // the pinch: on, the two fingers it is anchored to (and how many were down), their spread then
+  const pinching = useSharedValue(false), pair = useSharedValue(''), d0 = useSharedValue(1);
   const rise = useSharedValue(0);
   // the bubbles rise once, when the first read lands; a refresh moves them in place (DiDo: `risen`)
   const risen = useRef(false);
@@ -287,36 +289,47 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
     cx.value = clamp(cx.value, hw, width - hw); cy.value = clamp(cy.value, hh, height - hh);
   };
   /* A pinch holds the point between the fingers where it was when they
-     landed, 1:1, the holder map's way (0.21.2). Before: the zoom's way home
-     kept running under a pinch (k was never stopped), a pinch let go glided
-     off with the two fingers' speed, the finger left down jumped by the
-     distance between the fingers' middle and itself, and a pinch held at
-     the edge or a limit kept an anchor the camera could no longer follow. */
-  const anchor = (fx: number, fy: number) => {
+     landed, 1:1, the holder map's way. 0.21.2 stopped the zoom's way home
+     from running under a pinch, the glide after it, and the jump of the
+     finger left down. 0.21.3: the pinch reads the fingers itself. Gesture
+     Handler's Android pinch runs on until the last finger lifts, and from the
+     first lift its focal point is the finger still down: the field followed
+     it and jumped sideways by half the fingers' spread as the pinch ended
+     (owner's test on the phone, 2026-12-16). Now the field moves only while
+     two fingers are down, from their own positions, and starts again from
+     where it is whenever a finger lands or lifts. */
+  const anchorAt = (mx: number, my: number, d: number) => {
     'worklet';
-    sk.value = k.value; sx.value = (fx - width / 2) / k.value + cx.value; sy.value = (fy - height / 2) / k.value + cy.value;
+    sk.value = k.value; d0.value = d;
+    sx.value = (mx - width / 2) / k.value + cx.value; sy.value = (my - height / 2) / k.value + cy.value;
   };
   const pinch = Gesture.Pinch()
-    .onStart((e) => {
+    .onStart(() => {
       'worklet';
       cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy);
-      multi.value = true;
-      anchor(e.focalX, e.focalY);
+      multi.value = true; pinching.value = true; pair.value = '';
       scheduleOnRN(drop);
     })
-    .onUpdate((e) => {
+    .onTouchesMove((e) => {
       'worklet';
-      const want = sk.value * e.scale, nk = Math.max(1, Math.min(kmax, want));
+      // a move lists only the fingers still down; a lift arrives on its own, and moves nothing
+      const t = e.allTouches;
+      if (!pinching.value || t.length < 2) { pair.value = ''; return; }
+      const a = t[0]!, b = t[1]!;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const key = `${a.id}:${b.id}:${t.length}`;
+      if (key !== pair.value) { pair.value = key; anchorAt(mx, my, d); return; }
+      const want = sk.value * d / d0.value, nk = Math.max(1, Math.min(kmax, want));
       k.value = nk;
-      const wx = sx.value - (e.focalX - width / 2) / nk, wy = sy.value - (e.focalY - height / 2) / nk;
+      const wx = sx.value - (mx - width / 2) / nk, wy = sy.value - (my - height / 2) / nk;
       cx.value = wx; cy.value = wy;
       clampCam();
       // at a limit or an edge the pinch starts again from here, so turning back answers at once
-      if (nk !== want || cx.value !== wx || cy.value !== wy) {
-        sk.value = nk / e.scale; sx.value = (e.focalX - width / 2) / nk + cx.value; sy.value = (e.focalY - height / 2) / nk + cy.value;
-      }
+      if (nk !== want || cx.value !== wx || cy.value !== wy) anchorAt(mx, my, d);
     })
-    .onEnd(() => { 'worklet'; scheduleOnRN(setZoomed, k.value > 1.01); });
+    .onTouchesUp(() => { 'worklet'; pair.value = ''; })
+    .onTouchesDown(() => { 'worklet'; pair.value = ''; })
+    .onFinalize(() => { 'worklet'; pinching.value = false; pair.value = ''; scheduleOnRN(setZoomed, k.value > 1.01); });
   const pan = Gesture.Pan().minDistance(full ? 2 : 6).enabled(full || zoomed)
     .onBegin(() => { 'worklet'; multi.value = false; fingers.value = 0; })
     .onStart((e) => { 'worklet'; cancelAnimation(k); cancelAnimation(cx); cancelAnimation(cy); fingers.value = e.numberOfPointers; scheduleOnRN(drop); })
