@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.3] - 2026-12-16
+
+The home field no longer jumps sideways as a pinch ends.
+
+### Fixed
+- **Lifting your fingers after a pinch leaves the field where it is.** On
+  Android, the zoom kept following the one finger still down while the other
+  lifted, and the field jumped sideways by about half the distance between
+  your fingers. The zoom now reads both fingers' positions itself and moves
+  only while two fingers are down, like the holder map. It starts again from
+  where it is whenever a finger lands or lifts.
+
 ## [0.21.2] - 2026-12-14
 
 Pinch-zooming the home field is smooth, like the holder map.
