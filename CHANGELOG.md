@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.4] - 2026-12-16
+
+The home field moves more smoothly.
+
+### Changed
+- **The discovery field runs smoother.** Its slow drift and the water behind
+  it now draw at a steady 30 frames a second, as DiDo on the web does, while
+  zoom and drag still follow your fingers at the screen's full rate. The
+  faint field of let-go tokens is built once in eight drifting groups instead
+  of being redrawn bubble by bubble every frame, and a pick redraws only when
+  something it shows changes, not on every minute's price refresh.
+
 ## [0.21.3] - 2026-12-16
 
 The home field no longer jumps sideways as a pinch ends.

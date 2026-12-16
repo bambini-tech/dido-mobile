@@ -15,7 +15,7 @@
  * its token's logo inside the glass. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Circle, DashPathEffect, Group, Image as SkImage, Line, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, rect, rrect, useImage, usePathValue, vec } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Group, Image as SkImage, Line, Path, RadialGradient, RoundedRect, Skia, SweepGradient, Text as SkText, TwoPointConicalGradient, matchFont, rect, rrect, useImage, usePathValue, vec, type SkPath } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Easing, cancelAnimation, useDerivedValue, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -42,6 +42,7 @@ const DOUBLE_MS = 300, DOUBLE_SLOP = 28;   // two taps this close in time and pl
 const NAMES_MAX = 220;           // names drawn in the full-screen field, the deepest pools first
 const MOM_SCALE = 12;            // a 12 % hour sits about 7/8 of the way across
 const GLIDE_MS = 900;            // a pick that moves glides there
+const FAINT_GROUPS = 8;          // the let-go field drifts in this many phases, each one path built once
 /** where a pick sits across, 0 (falling) to 1 (rising), 0.5 flat; null: its hour is unknown */
 const across = (n: GNode) => (n.mom == null || !isFinite(+n.mom) ? null : 0.5 + 0.5 * Math.tanh(+n.mom / MOM_SCALE));
 /** the upside's height in the field (DiDo's targetY): shared by the picks and the guides */
@@ -205,27 +206,22 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
   ]);
   const opacity = useDerivedValue(() => rise.value);
 
-  /* the let-go field drifts, slow and small (DiDo's drift), drawn as one path
-     rebuilt on the UI thread each frame, and holds nearly still while you look
-     closely; a thin light-catch on the bigger ones reads as glass too */
-  const fpos = useSharedValue<{ x: number[]; y: number[]; r: number[]; hi: number[] }>({ x: [], y: [], r: [], hi: [] });
-  useEffect(() => {
-    fpos.value = { x: faint.map(p => p.x), y: faint.map(p => p.y), r: faint.map(p => p.r), hi: faint.map((p, i) => (p.r > 3.2 ? i : -1)).filter(i => i >= 0) };
+  /* the let-go field drifts, slow and small (DiDo's drift), and holds nearly
+     still while you look closely; a thin light-catch on the bigger ones reads
+     as glass too. 0.21.4: the field is FAINT_GROUPS paths built once when it
+     changes, each drifting on its own phase, instead of one path of every
+     bubble rebuilt, filled and stroked on the UI thread each frame (320
+     circles inline, 900 full screen): the drift is the same few points, the
+     frame's work a few transforms. */
+  const faintGroups = useMemo(() => {
+    const out = Array.from({ length: FAINT_GROUPS }, () => ({ body: Skia.PathBuilder.Make(), light: Skia.PathBuilder.Make() }));
+    faint.forEach((p, i) => {
+      const g = out[i % FAINT_GROUPS]!;
+      g.body.addCircle(p.x, p.y, p.r);
+      if (p.r > 3.2) { const r = p.r - 0.5; g.light.addArc({ x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r }, 194.4, 97.2); }
+    });
+    return out.map(g => ({ body: g.body.build(), light: g.light.build() }));
   }, [faint]);
-  const faintPath = usePathValue((b) => {
-    'worklet';
-    const F = fpos.value, t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
-    for (let i = 0; i < F.x.length; i++) b.addCircle(F.x[i] + Math.sin(t * 0.23 + i * 1.7) * 2.6 * c, F.y[i] + Math.cos(t * 0.19 + i * 2.3) * 2.1 * c, F.r[i]);
-  });
-  const catchPath = usePathValue((b) => {
-    'worklet';
-    const F = fpos.value, t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
-    for (let j = 0; j < F.hi.length; j++) {
-      const i = F.hi[j], r = F.r[i] - 0.5;
-      const x = F.x[i] + Math.sin(t * 0.23 + i * 1.7) * 2.6 * c, y = F.y[i] + Math.cos(t * 0.19 + i * 2.3) * 2.1 * c;
-      b.addArc({ x: x - r, y: y - r, width: 2 * r, height: 2 * r }, 194.4, 97.2);
-    }
-  });
   const namesOpacity = useDerivedValue(() => clamp((k.value - 2.4) / 1.6, 0, 1) * 0.6);
 
   /* the map's guides, in the field (they zoom with it): +25 / +50 / +100 %
@@ -373,9 +369,7 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
               </Group>
             )}
             <Group opacity={opacity}>
-              <Path path={faintPath} color={theme.ink} opacity={full ? 0.09 : 0.075} />
-              <Path path={faintPath} color={theme.ink} style="stroke" strokeWidth={0.75} opacity={0.22} />
-              <Path path={catchPath} color="#ffffff" style="stroke" strokeWidth={0.9} opacity={0.26} />
+              {faintGroups.map((g, j) => <FaintGroup key={j} j={j} body={g.body} light={g.light} clock={clock} k={k} full={full} />)}
               {nf && names.length > 0 && (
                 <Group opacity={namesOpacity}>
                   {names.map(m => <SkText key={m.k} x={m.x} y={m.y} text={m.t} font={nf} color={theme.ink} />)}
@@ -395,6 +389,22 @@ export function Garden({ nodes, width, height, mode, onPeek, onOpen, fit, full =
         </Canvas>
       </View>
     </GestureDetector>
+  );
+}
+
+/* One phase of the let-go field: its bubbles and their light-catch, built
+   once, drifting together (DiDo's drift: a few points, nearly still close up). */
+function FaintGroup({ j, body, light, clock, k, full }: { j: number; body: SkPath; light: SkPath; clock: SharedValue<number>; k: SharedValue<number>; full: boolean }) {
+  const drift = useDerivedValue(() => {
+    const t = clock.value / 1000, c = k.value > 1.5 ? 0.35 : 1;
+    return [{ translateX: Math.sin(t * 0.23 + j * 1.7) * 2.6 * c }, { translateY: Math.cos(t * 0.19 + j * 2.3) * 2.1 * c }];
+  });
+  return (
+    <Group transform={drift}>
+      <Path path={body} color={theme.ink} opacity={full ? 0.09 : 0.075} />
+      <Path path={body} color={theme.ink} style="stroke" strokeWidth={0.75} opacity={0.22} />
+      <Path path={light} color="#ffffff" style="stroke" strokeWidth={0.9} opacity={0.26} />
+    </Group>
   );
 }
 
@@ -462,9 +472,17 @@ function grainPath(n: Placed) {
   return b.build();
 }
 
-function Pick({ p, i, s, clock, k, rise, hot, fonts }: {
+type PickProps = {
   p: Placed; i: number; s: number; clock: SharedValue<number>; k: SharedValue<number>; rise: SharedValue<number>; hot: boolean; fonts: Fonts;
-}) {
+};
+/* a pick redraws only when something it shows changes: the board's minute
+   refresh hands every pick a fresh object, most of them alike */
+const PICK_FIELDS = ['k', 'x', 'y', 'r', 'top10', 'img', 'left', 'state', 'support', 'word', 'symbol', 'up'] as const;
+const samePick = (a: PickProps, b: PickProps) =>
+  a.i === b.i && a.s === b.s && a.hot === b.hot && a.fonts === b.fonts && a.clock === b.clock && a.k === b.k && a.rise === b.rise
+  && PICK_FIELDS.every(f => a.p[f] === b.p[f]);
+const Pick = React.memo(PickView, samePick);
+function PickView({ p, i, s, clock, k, rise, hot, fonts }: PickProps) {
   /* drawn round its own centre, placed by `ax`/`ay`: a pick whose hour
      moves it glides to its new place instead of jumping */
   const X = 0, Y = 0, r = p.r, ra = r + 8 * s;
